@@ -6,16 +6,19 @@
 #
 
 # actualy holi pipeline always used a local version of LSS package
-# NOTE: must include LSS at the end
+# NOTE: webjax_v4.80must include LSS at the end
+
+# local package 
 LSS_dir = "/global/cfs/cdirs/desi/users/colley/LSS"
-TARGET_dir= "/global/cfs/cdirs/desi/users/colley/v3_target/desitarget"
+#TARGET_dir= "/global/cfs/cdirs/desi/users/colley/v3_target/desitarget"
+MOCKFAC_dir="/global/cfs/cdirs/desi/users/colley/mockfactory"
 
 # output directory of holi pipeline
 # will content seed0000 and altmtl0000 directories
 # /global/cfs/cdirs/desi/mocks/fa4acm/holi/webjax_v4.80
 #mock_dir = "/pscratch/sd/j/jcolley/holi_fits"
 #mock_dir = "/global/cfs/cdirs/desi/mocks/opti_holi1"
-mock_dir = "/pscratch/sd/j/jcolley/test_fits3"
+mock_dir = "/pscratch/sd/j/jcolley/test_h4"
 
 # log directory
 logs_dir = "/global/homes/j/jcolley/test/runs"
@@ -24,7 +27,7 @@ logs_dir = "/global/homes/j/jcolley/test/runs"
 input_ref = "/global/cfs/cdirs/desi/mocks/cai/holi/webjax_v4.80"
 
 # First id seed processing by pipeline
-first_id = 90
+first_id = 50
 
 # for debug, reduce number of galaxy for fast processing,
 # minimal value is 5000 else error can appears
@@ -45,19 +48,4 @@ cfitsio = "/global/common/software/desi/users/naimgk/cfitsio"
 exe_dir = "/global/cfs/cdirs/desi/users/colley/wd_brick/brickmask_mpi"
 conf_dir = "/global/cfs/cdirs/desi/users/colley/LSS/scripts/mock_tools/holi_pipeline"
 
-[init_amtl] # step 7
-#amtl_dir = ""
-# NOTE: keep this small to avoid memory issue
-# actually the step 7 (mtl.make_ledger) multi-processus version 
-# reads the complete concatenated file ~11 GB for each sub-process
-# as we you use srun to execute NTASK mtl.make_ledger in paralell
-# becomes a memory bottleneck 
-# ntask=17*nproc=2*sizecat=11GB = 561 GB => NOK so
-nproc = 2
 
-[amtl] # step 8
-# verbose mode is '--verbose', by default ''
-#verbose='--verbose'
-
-# select desi/desi_environment.sh version 
-desi_env_vers = '26.3'

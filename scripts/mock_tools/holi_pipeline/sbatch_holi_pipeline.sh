@@ -23,8 +23,8 @@
 #SBATCH --account=desi
 #SBATCH --constraint=cpu
 #SBATCH -q regular
-#SBATCH -J HoliSimu
-#SBATCH -t 35:00:00
+#SBATCH -J Holi4
+#SBATCH -t 12:00:00
 #SBATCH --output=holi_%j.log
 #SBATCH --error=holi_%j.log
 #SBATCH --mail-type=begin,end,fail
@@ -118,42 +118,37 @@ done
 rm $input3 $output3
 
 #
-# STEPS 4-7: imaging mask join, contaminants, tracer concatenation and
-# AMTL initialization, for each seed in this rank (see step4567.sh)
+# STEPS 4-6: imaging mask join, contaminants, tracer concatenation 
+# for each seed in this rank (see step4567.sh)
 #
-date; echo "Step 4-7: imaging mask join, contaminants, tracer concatenation and AMTL initialization"
+date; echo "Step 4-6: imaging mask join, contaminants, tracer concatenation and AMTL initialization"
 time srun -n $NTASKS -c $NCPU_PT --kill-on-bad-exit=0 \
 --open-mode=append \
 --output="${LOG_DIR}/logs/seed_${FIRST_ID_RANK}_t%t.log" \
 --error="${LOG_DIR}/logs/seed_${FIRST_ID_RANK}_t%t.log" \
-./step4567.sh $LSS_DIR $DS_DIR $FIRST_ID_RANK
+./step456.sh $LSS_DIR $DS_DIR $FIRST_ID_RANK
 
 #
-# STEP 8: Fiber Assignment
+# STEP 
 #
-time srun -n $NTASKS -c $NCPU_PT --kill-on-bad-exit=0 \
---open-mode=append \
---output="${LOG_DIR}/logs/seed_${FIRST_ID_RANK}_t%t.log" \
---error="${LOG_DIR}/logs/seed_${FIRST_ID_RANK}_t%t.log" \
-./step8.sh  $LSS_DIR $DS_DIR $FIRST_ID_RANK
 
+MOCKFAC_DIR=$(get_pars.py $HOLI_PARS MOCKFAC_dir)
+source /global/common/software/desi/users/adematti/cosmodesi_environment.sh main
+
+# use local package mockfactory
+export DESI_LOGLEVEL=WARNING
+
+export PYTHONPATH=$MOCKFAC_DIR:$PYTHONPATH
+export PATH=$MOCKFAC_DIR/mockfactory/desi/scripts:$HOLI_DIR:$PATH
+ALL_CPU=$((NTASKS*NCPU_PT))
+echo $ALL_CPU
+LAST_ID_RANK=$((FIRST_ID_RANK + NTASKS -1 ))
+MF_SCRIPT=$MOCKFAC_DIR/mockfactory/desi/scripts
+#time srun --exclusive -c 1 -n $ALL_CPU --kill-on-bad-exit=0 \
 #
-# Comment: in fact I need to have all node for pipeline for memory requirement
-#          so I have all CPU anyway 
-#
-# if (( NCPU_PT == 1 )); then
-#     # "full" mode: only 1 CPU per task was requested, so step 8 can run
-#     # here with srun without wasting any CPU
-#     date; echo "Step 8: AltMTL"
-#     time srun -n $NTASKS -c $NCPU_PT --kill-on-bad-exit=0 \
-#     --open-mode=append \
-#     --output="${LOG_DIR}/logs/seed_${FIRST_ID_RANK}_t%t.log" \
-#     --error="${LOG_DIR}/logs/seed_${FIRST_ID_RANK}_t%t.log" \
-#     ./step8.sh  $LSS_DIR $DS_DIR $FIRST_ID_RANK
-# else
-#     # "split" mode: more than 1 CPU per task was requested, but Fiber
-#     # Assignment only uses 1 CPU per seed, so submit step 8 as a separate
-#     # job with fewer CPUs per task instead of wasting the extra CPUs
-#     sbatch --ntasks=$NTASKS \
-#     ./sbatch8_AltMTL.sh  $HOLI_PARS $FIRST_ID_RANK $LOG_DIR
-# fi
+#python $MF_DIR/run_altmtl.py --forfa-dir $DS_DIR --imocks 50  --numproc $NCPU_PT --nummocks 10 --altmtl-dir $DS_DIR/altmtl --forfa 'forFA{:04d}.fits' --zfix 'qsos/qso{:04d}.txt'
+python $MF_SCRIPT/run_altmtl.py --forfa-dir $DS_DIR --imocks $FIRST_ID_RANK-$LAST_ID_RANK --numproc $NCPU_PT --nummocks 10 --altmtl-dir $DS_DIR/altmtl --forfa 'forFA{:04d}.fits' --zfix 'qsos/qso{:04d}.txt'
+
+# --open-mode=append \
+# --output="${LOG_DIR}/logs/seed_${FIRST_ID_RANK}_t%t.log" \
+# --error="${LOG_DIR}/logs/seed_${FIRST_ID_RANK}_t%t.log" \
