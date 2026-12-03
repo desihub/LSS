@@ -4383,8 +4383,10 @@ def mkclusdat(fl,redo_fracz=False,NN=False,weighttileloc=True,zmask=False,correc
     
     if weighttileloc == True:
         if NN:
+            common.printlog('using 1/fracz + NN weight',logger)
             ff['WEIGHT_COMP'] = ff['WEIGHTFRACZNN']
         else:
+            common.printlog('using 1/fracz',logger)
             ff['WEIGHT_COMP'] = 1./ff['FRACZ_TILELOCID']
         if 'FRAC_TLOBS_TILES' in cols and compmd == 'dat' and NN == False:
             ff['WEIGHT_COMP'] *= 1/ff['FRAC_TLOBS_TILES']

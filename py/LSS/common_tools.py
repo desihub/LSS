@@ -123,7 +123,7 @@ def mk_fracz_pNNweight(dz,logger=None):
           str(np.sum(natloc)),logger)
     probl = np.zeros(len(dz))
     probl[wz] = 1/dz[wz]['FRACZ_TILELOCID']
-
+    printlog('mean increase from nnweight is '+str(np.mean(nnweight[wz])-1))
     return probl+(nnweight-1)
 
 
