@@ -72,6 +72,7 @@ def get_nearest_neighbor_weight(ra, dec, mask_assigned, mask_4NNweight):
 
 
 def get_fracz_pNNweight(dz, get_nnweight=False,logger=None):
+    #this re-calculates 1/FRACZ_TILELOCID and adds the nearest neighbor weight
     probl = np.zeros(len(dz))
     locl, nlocl = np.unique(dz['TILELOCID'], return_counts=True)
     # wz = dz['LOCATION_ASSIGNED'] == 1
@@ -104,6 +105,27 @@ def get_fracz_pNNweight(dz, get_nnweight=False,logger=None):
     for i in range(0, len(dz)):
         probl[i] = pd[dz['TILELOCID'][i]]
     return probl+(nnweight-1)
+
+def mk_fracz_pNNweight(dz,logger=None):
+    #this adds the nearest neighbor weight to the existing 1/FRACZ_TILELOCID 
+    probl = np.zeros(len(dz))
+    locl, nlocl = np.unique(dz['TILELOCID'], return_counts=True)
+    # wz = dz['LOCATION_ASSIGNED'] == 1
+    wz = dz['ZWARN'] != 999999
+    dzz = dz[wz]
+
+    loclz, nloclz = np.unique(dzz['TILELOCID'], return_counts=True)
+    natloc = ~np.isin(dz['TILELOCID'], loclz)
+    nnweight = np.ones(len(dz))
+    printlog('getting nearest neighbor weight',logger)
+    nnweight = get_nearest_neighbor_weight(dz['RA'], dz['DEC'], wz, natloc)
+    printlog('number of unique targets around unassigned locations is ' +
+          str(np.sum(natloc)),logger)
+    probl = np.zeros(len(dz))
+    probl[wz] = 1/dz[wz]['FRACZ_TILELOCID']
+
+    return probl+(nnweight-1)
+
 
 def expand_ran(in_ran_fn, parent_ran_fn=None, rancols=['TARGETID', 'RA', 'DEC'], datacols=['TARGETID', 'Z'], logger=None):
     # function to add columns to randoms, most useful for mock randoms where the same column values are used
@@ -1957,7 +1979,8 @@ def apply_veto(fin, fout=None, ebits=None, zmask=False, maxp=3400, comp_only=Fal
             fracta.append(fract_dicta[tl])
         ff['COMP_TILE'] = np.array(fcompa)
         ff['FRAC_TLOBS_TILES'] = np.array(fracta)
-        ff['NEW_WEIGHTFRACZ'] = get_fracz_pNNweight(ff, get_nnweight=True,logger=logger)
+        #ff['NEW_WEIGHTFRACZ'] = get_fracz_pNNweight(ff, get_nnweight=True,logger=logger)
+        ff['WEIGHTFRACZNN'] = mk_fracz_pNNweight(ff,logger=logger)
         printlog('data quantities measured, moving to write-out phase', logger)
         # print(np.sum(ff['FRAC_TLOBS_TILES']),len(ff))
         # if comp_only:

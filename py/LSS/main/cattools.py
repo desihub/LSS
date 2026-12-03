@@ -4232,8 +4232,10 @@ def mkclusdat(fl,redo_fracz=False,NN=False,weighttileloc=True,zmask=False,correc
         ff = Table.read(in_fn.replace('global', 'dvs_ro')+'.fits')
     else:
         common.printlog('did not find file associated with '+in_fn)
-    if redo_fracz and 'NEW_WEIGHTFRACZ' not in list(ff.dtype.names):
-        ff['NEW_WEIGHTFRACZ'] = common.get_fracz_pNNweight(ff, get_nnweight=NN,logger=logger)
+    #if redo_fracz and 'NEW_WEIGHTFRACZ' not in list(ff.dtype.names):
+    #    ff['NEW_WEIGHTFRACZ'] = common.get_fracz_pNNweight(ff, get_nnweight=NN,logger=logger)
+    if NN and 'WEIGHTFRACZNN' not in list(ff.dtype.names):
+        ff['WEIGHTFRACZNN'] = common.mk_fracz_pNNweight(ff,logger=logger)
         
     #ff = Table.read(fl+'_full'+use_map_veto+'.dat.fits'.replace('global','dvs_ro'))
     if wsyscol is not None:
@@ -4380,8 +4382,8 @@ def mkclusdat(fl,redo_fracz=False,NN=False,weighttileloc=True,zmask=False,correc
     #    ff['WEIGHT_ZFAIL'] = 1./ff['relSSR_tile']
     
     if weighttileloc == True:
-        if  redo_fracz:
-            ff['WEIGHT_COMP'] = ff['NEW_WEIGHTFRACZ']
+        if NN:
+            ff['WEIGHT_COMP'] = ff['WEIGHTFRACZNN']
         else:
             ff['WEIGHT_COMP'] = 1./ff['FRACZ_TILELOCID']
         if 'FRAC_TLOBS_TILES' in cols and compmd == 'dat' and NN == False:

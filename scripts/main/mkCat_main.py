@@ -1471,10 +1471,10 @@ if args.compmd == 'altmtl':
     nzcompmd = args.compmd
 
 weightileloc=True
-redo_fracz=False
-if args.redo_fracz == 'y':
-    redo_fracz=True
-    common.printlog('recalculating FRACZ_TILELOCID weight from masked data',logger)
+#redo_fracz=False
+#if args.redo_fracz == 'y':
+#    redo_fracz=True
+#    common.printlog('recalculating FRACZ_TILELOCID weight from masked data',logger)
 NN = False
 if args.nearestneighbor == 'y':
     NN = True
@@ -1483,7 +1483,8 @@ if args.nearestneighbor == 'y':
 if args.compmd == 'altmtl':
     weightileloc = False
 if mkclusdat:
-    ct.mkclusdat(dirout+type+notqso,redo_fracz=redo_fracz,NN=NN,weighttileloc=weightileloc,tp=type,dchi2=dchi2,zmin=mainp.zmin,zmax=mainp.zmax,correct_zcmb=args.zcmb,wsyscol=args.imsys_colname,use_map_veto=args.use_map_veto,extradir=args.extra_clus_dir)#,ntilecut=ntile,ccut=ccut)
+    #ct.mkclusdat(dirout+type+notqso,redo_fracz=redo_fracz,NN=NN,weighttileloc=weightileloc,tp=type,dchi2=dchi2,zmin=mainp.zmin,zmax=mainp.zmax,correct_zcmb=args.zcmb,wsyscol=args.imsys_colname,use_map_veto=args.use_map_veto,extradir=args.extra_clus_dir)#,ntilecut=ntile,ccut=ccut)
+    ct.mkclusdat(dirout+type+notqso,NN=NN,weighttileloc=weightileloc,tp=type,dchi2=dchi2,zmin=mainp.zmin,zmax=mainp.zmax,correct_zcmb=args.zcmb,wsyscol=args.imsys_colname,use_map_veto=args.use_map_veto,extradir=args.extra_clus_dir)#,ntilecut=ntile,ccut=ccut)
 
 
 
