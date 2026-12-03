@@ -3,7 +3,7 @@
 set -e
 
 source /global/common/software/desi/desi_environment.sh main
-module load LSS/main
+#module load LSS/main
 #module swap desitarget/3.0.0
 #export LSSCODE=$HOME ; do this before script, e.g., export LSSCODE=$HOME/LSScode for desica
 #PYTHONPATH=$PYTHONPATH:$LSSCODE/LSS/py
@@ -15,9 +15,9 @@ version=test
 edir=CMBLENS
 scriptdir=$LSSCODE/scripts
 bdir=/global/cfs/cdirs/desi/survey/catalogs/
-#PYTHONPATH=$PYTHONPATH:$LSSCODE/LSS/py
+PYTHONPATH=$PYTHONPATH:$LSSCODE/py
 
-srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $scriptdir/main/mkCat_main.py --type ELG_LOP --notqso y --fulld n --survey $survey --verspec $verspec --clusd y --clusran y --splitGC y --nz y --par y  --basedir $bdir --version $version --extra_clus_dir 'CMBLENS/'  --compmd data --nearestneighbor y
+python $scriptdir/main/mkCat_main.py --type ELG_LOP --notqso y --fulld n --survey $survey --verspec $verspec --clusd y --clusran y --splitGC y --nz y --par y  --basedir $bdir --version $version --extra_clus_dir 'CMBLENS/'  --compmd data --nearestneighbor y
 
 python $scriptdir/addsys2clus.py --type ELG_LOPnotqso   --basedir  $bdir   --prep4sysnet y --survey $survey --verspec $verspec --imsys_zbin split  --version $version --extra_clus_dir $edir --compwtmd fraczNN
 
