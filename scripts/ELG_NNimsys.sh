@@ -17,7 +17,7 @@ scriptdir=$LSSCODE/scripts
 bdir=/global/cfs/cdirs/desi/survey/catalogs/
 #PYTHONPATH=$PYTHONPATH:$LSSCODE/LSS/py
 
-srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $scriptdir/main/mkCat_main.py --type ELG_LOP --notqso y --fulld n --survey $survey --verspec $verspec --clusd y --clusran y --splitGC y --nz y --par y  --basedir $bdir --version $version --extra_clus_dir 'CMBLENS/' --imsys_colname WEIGHT_SN  --compmd data --nearestneighbor y
+srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $scriptdir/main/mkCat_main.py --type ELG_LOP --notqso y --fulld n --survey $survey --verspec $verspec --clusd y --clusran y --splitGC y --nz y --par y  --basedir $bdir --version $version --extra_clus_dir 'CMBLENS/'  --compmd data --nearestneighbor y
 
 python $scriptdir/addsys2clus.py --type ELG_LOPnotqso   --basedir  $bdir   --prep4sysnet y --survey $survey --verspec $verspec --imsys_zbin split  --version $version --extra_clus_dir $edir --compwtmd fraczNN
 
