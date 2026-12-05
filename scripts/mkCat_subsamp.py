@@ -452,7 +452,7 @@ def get_ntile_info_from_full(full_orig_fname, tp, reg, ismock=False):
     del wz
     if args.compmd == 'NN':
         weights_comp = ff['NEW_WEIGHTFRACZ']
-    elif  weighttileloc:
+    elif  weightileloc:
         weights_comp = 1./ff['FRACZ_TILELOCID'] 
     else:
         weights_comp = 129/(1+128*ff['PROB_OBS']) # compute WEIGHT_COMP in accordance with the mkclusdat function
