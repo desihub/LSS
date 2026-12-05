@@ -17,6 +17,8 @@ scriptdir=$LSSCODE/scripts
 bdir=/global/cfs/cdirs/desi/survey/catalogs/
 PYTHONPATH=$PYTHONPATH:$LSSCODE/py
 
+python $scriptdir/main/mkCat_main.py --type ELG_LOP --notqso y --fulld n --survey $survey --verspec $verspec --clusd y --clusran y --splitGC y --nz y --par y  --basedir $bdir --version $version --extra_clus_dir 'CMBLENS/'  --compmd data --nearestneighbor y --zcmb
+
 python $scriptdir/addsys2clus.py --type ELG_LOPnotqso_zcmb   --basedir  $bdir   --prep4sysnet y --survey $survey --verspec $verspec --imsys_zbin split  --version $version --extra_clus_dir $edir --compwtmd fraczNN
 
 $scriptdir/sysnetELG_LOPnotqso_zbins.sh '' ELG_LOPnotqso_zcmb $bdir/$survey/LSS/$verspec/LSScats/$version/$edir/
