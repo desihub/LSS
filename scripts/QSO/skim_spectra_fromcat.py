@@ -13,11 +13,22 @@ import desispec.io
 import desiutil.healpix
 from desiutil.log import get_logger
 
+def _fix_healpix_meta(spectra, pix_out, nside_out):
+    keys = {'HPXPIXEL': int(pix_out), 'HPXNSIDE': int(nside_out), 'HPXNEST': True}
+    if spectra.meta is None:
+        spectra.meta = dict()
+    spectra.meta.update(keys)
+    for attr in ('fibermap', 'exp_fibermap', 'scores', 'extra_catalog'):
+        tab = getattr(spectra, attr, None)
+        if tab is not None and hasattr(tab, 'meta'):
+            for k, v in keys.items():
+                if k in tab.meta:
+                    tab.meta[k] = v
 
 def _filter_spectra_single_pixout(pix_out, outdir, skip_resolution,
                         catalog, specprod_dir, pixel_scheme_in, 
                         include_single_exp, nside_in,
-                        available_upix, survey_program):
+                        available_upix, survey_program, nside_out):
     """
     Produce a (single) skimmed spectra file.
 
@@ -92,6 +103,7 @@ def _filter_spectra_single_pixout(pix_out, outdir, skip_resolution,
 
     if len(coadd_list)>0:
         coadd_out = desispec.spectra.stack(coadd_list)
+        _fix_healpix_meta(coadd_out, pix_out, nside_out)
         subdir_out = os.path.join(outdir, str(pix_out//100), str(pix_out))
         os.makedirs(subdir_out, exist_ok=True)
         desispec.io.write_spectra(f'{subdir_out}/coadd-{survey_program}-{pix_out}.fits',
@@ -100,6 +112,7 @@ def _filter_spectra_single_pixout(pix_out, outdir, skip_resolution,
 
         if include_single_exp:
             spectra_out = desispec.spectra.stack(spectra_list)
+            _fix_healpix_meta(spectra_out, pix_out, nside_out)
             desispec.io.write_spectra(f'{subdir_out}/spectra-{survey_program}-{pix_out}.fits',
                                     spectra_out)
 
@@ -213,13 +226,13 @@ if __name__ == "__main__":
             res = _filter_spectra_single_pixout(pix_out, args.outdir,
                         args.skip_resolution, skimming_catalog, args.specprod_dir,
                         args.pixel_scheme_in, args.include_single_exposures, 
-                        nside_in, available_upix, args.survey_program)
+                        nside_in, available_upix, args.survey_program, args.nside_out)
     else:
         list_args = [
             [pix_out, args.outdir,
             args.skip_resolution, skimming_catalog, args.specprod_dir,
             args.pixel_scheme_in, args.include_single_exposures, nside_in, 
-            available_upix, args.survey_program]
+            available_upix, args.survey_program, args.nside_out]
             for pix_out in output_pixels
         ]
         with Pool(args.ncpu) as pool:
