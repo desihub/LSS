@@ -19,6 +19,6 @@ scriptdir=$HOME/LSScode/LSS/scripts
 
 #srun -N 1 -C cpu -t 02:00:00 --qos interactive --account desi python $scriptdir/validation/validation_focal.py --survey $survey --verspec $verspec --version $version 
 
-srun -N 1 -C cpu -t 02:00:00 --qos interactive --account desi python $scriptdir/validation/validation_improp_clus.py --survey $survey --verspec $verspec --version $version 
+#srun -N 1 -C cpu -t 02:00:00 --qos interactive --account desi python $scriptdir/validation/validation_improp_clus.py --survey $survey --verspec $verspec --version $version 
 
 srun -N 1 -C cpu -t 02:00:00 --qos interactive --account desi python $scriptdir/validation/validation_tsnr_zbin.py --survey $survey --verspec $verspec --version $version 
