@@ -38,6 +38,9 @@ nran = 18
 tps = [args.tracers]
 if args.tracers == 'all':
     tps = ['QSO','LRG','LGE','BGS_BRIGHT','BGS_FAINT','ELG_LOPnotqso','ELG_VLOnotqso']
+    if args.survey == 'DA2':
+        tps = ['QSO','LRG','BGS_BRIGHT','BGS_FAINT','ELG_LOPnotqso']
+
 
 zdw = ''#'zdone'
 
