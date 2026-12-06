@@ -50,7 +50,7 @@ if args.tracers == 'all':
     tps = ['ELG_LOPnotqso','ELG_VLOnotqso','LRG','LGE','QSO','BGS_BRIGHT','BGS_FAINT']
 if args.tracers == 'allda2':
     tps = ['ELG_LOPnotqso','LRG','QSO','BGS_BRIGHT','BGS_FAINT']
-
+print(tps)
 zdw = ''#'zdone'
 
 #regl = ['_N','_S']
