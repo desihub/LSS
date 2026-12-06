@@ -140,6 +140,13 @@ def getpa(ind):
     ts = '%06i' % tile
 
     fbah = fitsio.read_header(os.path.join(desi_input_dir, 'target', 'fiberassign', 'tiles', 'trunk', ts[:3], 'fiberassign-'+ts+'.fits.gz'))
+    if "USE_FABS" in fbah:
+        fba_use_fabs = fbah["USE_FABS"]
+    else:
+        fba_use_fabs = get_fba_use_fabs(fbah["RUNDATE"])
+
+    os.environ["FIBERASSIGN_USE_FABS"] = str(fba_use_fabs)
+
     dt = fbah['RUNDATE']#[:19]
     pr = args.prog
     t = Table(tiletab[ind])
