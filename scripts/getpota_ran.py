@@ -12,6 +12,7 @@ from fiberassign.targets import Targets, TargetsAvailable, LocationsAvailable, c
 from fiberassign.assign import Assignment
 
 from fiberassign.utils import Logger
+from fiberassign.utils import get_fba_use_fabs
 
 import fitsio
 
