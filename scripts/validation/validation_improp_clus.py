@@ -50,6 +50,8 @@ tps = [args.tracers]
 #fkpfac_dict = {'ELG_LOPnotqso':.25,'BGS_BRIGHT':0.1,'QSO':1.,'LRG':0.25}
 if args.tracers == 'all':
     tps = ['LRG','LGE','ELG_LOPnotqso','ELG_VLOnotqso','QSO','BGS_BRIGHT','BGS_FAINT']
+    if args.survey == 'DA2':
+        tps = ['LRG','ELG_LOPnotqso','QSO','BGS_BRIGHT-21.35']
     
 
 zdw = ''#'zdone'
