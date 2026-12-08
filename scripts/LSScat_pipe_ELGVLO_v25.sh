@@ -12,12 +12,12 @@ source /global/common/software/desi/users/adematti/cosmodesi_environment.sh main
 
 verspec=loa-v1
 survey=DA2
-#LSS=$HOME/LSScode
+LSS=$HOME/LSScode
 #PYTHONPATH=$LSS/LSS/py:$PYTHONPATH
 
 #full_noveto; add --mkgtl for first dark/bright/dark1b instance, total 1hr 16 minutes (two tracers could be run at once?)
 ##10 minutes
-srun -N 1 -C cpu -t 04:00:00 -q interactive  python $LSS/scripts/main/mkCat_main.py --type ELG_VLO --notqso y --basedir /global/cfs/cdirs/desi/survey/catalogs/  --fulld y --verspec $verspec --survey $survey --version $1 
+srun -N 1 -C cpu -t 04:00:00 -q interactive  python $LSS/LSS/scripts/main/mkCat_main.py --type ELG_VLO --notqso y --basedir /global/cfs/cdirs/desi/survey/catalogs/  --fulld y --verspec $verspec --survey $survey --version $1 
 
 srun -N 1 -C cpu -t 04:00:00 -q interactive python $LSS/LSS/scripts/main/mkCat_main_ran.py --type ELG_VLO --notqso y --basedir /global/cfs/cdirs/desi/survey/catalogs/   --verspec $verspec --survey $survey --apply_veto y  --maxr 18 --version $1
 
