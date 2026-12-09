@@ -62,7 +62,7 @@ srun -N 1 -C cpu -t 04:00:00 -q interactive python $LSS/LSS/scripts/main/mkCat_m
 srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $LSS/LSS/scripts/main/mkCat_main.py --type QSO  --fulld n --survey $survey --verspec $verspec --clusd y --clusran y --splitGC y --nz y --par y  --basedir /global/cfs/cdirs/desi/survey/catalogs/ --version $1 --extra_clus_dir 'nonKP/' 
 
 #13 minutes
-srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $LSS/LSS/scripts/addsys2clus.py --type QSO --basedir /global/cfs/cdirs/desi/survey/catalogs/ --version $1 --survey $survey --extra_clus_dir nonKP --verspec $verspec --doimlin y --imsys_zbin fine --replace_syscol 
+srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $LSS/LSS/scripts/addsys2clus.py --type QSO --basedir /global/cfs/cdirs/desi/survey/catalogs/ --version $1 --survey $survey --extra_clus_dir nonKP --verspec $verspec --doimlin y --imsys_zbin split --replace_syscol 
 
 #zcmb
 
@@ -70,7 +70,7 @@ srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $LSS/LSS/sc
 srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $LSS/LSS/scripts/main/mkCat_main.py --type QSO  --fulld n --survey $survey --verspec $verspec --clusd y --clusran y --splitGC y --nz y --par y  --basedir /global/cfs/cdirs/desi/survey/catalogs/ --version $1 --extra_clus_dir 'nonKP/' --zcmb y
 
 #13 minutes
-srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $LSS/LSS/scripts/addsys2clus.py --type QSO_zcmb --basedir /global/cfs/cdirs/desi/survey/catalogs/ --version $1 --survey $survey --extra_clus_dir nonKP --verspec $verspec --doimlin y --imsys_zbin fine --replace_syscol 
+srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $LSS/LSS/scripts/addsys2clus.py --type QSO_zcmb --basedir /global/cfs/cdirs/desi/survey/catalogs/ --version $1 --survey $survey --extra_clus_dir nonKP --verspec $verspec --doimlin y --imsys_zbin split --replace_syscol 
 
 #10 minutes
 srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $LSS/LSS/scripts/main/mkCat_main.py --type LRG  --fulld n --survey $survey --verspec $verspec --clusd y --clusran y --splitGC y --nz y --par y  --basedir /global/cfs/cdirs/desi/survey/catalogs/ --version $1 --extra_clus_dir 'nonKP/' --zcmb y
