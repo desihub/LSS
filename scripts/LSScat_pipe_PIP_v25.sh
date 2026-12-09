@@ -31,13 +31,13 @@ survey=DA2
 
 #srun -N 1 -C cpu -t 01:00:00 --qos interactive --account desi python scripts/mkCat_subsamp.py --input_tracer BGS_BRIGHT --ccut -21.35 --version $1 --survey $survey --verspec $verspec --outdir /global/cfs/cdirs/desi/survey/catalogs/$survey/LSS/$verspec/LSScats/$1/PIP/  --compmd altmtl --mkfulldat y --clusd y --clusran y --splitGC y --nz y --imsys_clus y --imsys_clus_ran y --nran4imsys 10 
 
-srun -N 1 -C cpu -t 01:00:00 --qos interactive --account desi python scripts/mkCat_subsamp.py --input_tracer BGS_FAINT --ccut -21.35 --version $1 --survey $survey --verspec $verspec --outdir /global/cfs/cdirs/desi/survey/catalogs/$survey/LSS/$verspec/LSScats/$1/PIP/  --compmd altmtl --mkfulldat y --clusd y --clusran y --splitGC y --nz y --imsys_clus y --imsys_clus_ran y --nran4imsys 10 --imsys_zbin hi
+#srun -N 1 -C cpu -t 01:00:00 --qos interactive --account desi python scripts/mkCat_subsamp.py --input_tracer BGS_FAINT --ccut -21.35 --version $1 --survey $survey --verspec $verspec --outdir /global/cfs/cdirs/desi/survey/catalogs/$survey/LSS/$verspec/LSScats/$1/PIP/  --compmd altmtl --mkfulldat y --clusd y --clusran y --splitGC y --nz y --imsys_clus y --imsys_clus_ran y --nran4imsys 10 --imsys_zbin hi
 
-srun -N 1 -C cpu -t 01:00:00 --qos interactive --account desi python scripts/mkCat_subsamp.py --input_tracer BGS_BRIGHT --ccut -20.7 --version $1 --survey $survey --verspec $verspec --outdir /global/cfs/cdirs/desi/survey/catalogs/$survey/LSS/$verspec/LSScats/$1/PIP/  --compmd altmtl --mkfulldat y --clusd y --clusran y --splitGC y --nz y --imsys_clus y --imsys_clus_ran y --nran4imsys 10 
+#srun -N 1 -C cpu -t 01:00:00 --qos interactive --account desi python scripts/mkCat_subsamp.py --input_tracer BGS_BRIGHT --ccut -20.7 --version $1 --survey $survey --verspec $verspec --outdir /global/cfs/cdirs/desi/survey/catalogs/$survey/LSS/$verspec/LSScats/$1/PIP/  --compmd altmtl --mkfulldat y --clusd y --clusran y --splitGC y --nz y --imsys_clus y --imsys_clus_ran y --nran4imsys 10 
 
-srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $LSS/LSS/scripts/addsys2clus.py --type QSO --basedir /global/cfs/cdirs/desi/survey/catalogs/ --version $1 --survey $survey --extra_clus_dir PIP --verspec $verspec --doimlin y --imsys_zbin fine --replace_syscol 
+srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python scripts/addsys2clus.py --type QSO --basedir /global/cfs/cdirs/desi/survey/catalogs/ --version $1 --survey $survey --extra_clus_dir PIP --verspec $verspec --doimlin y --imsys_zbin fine --replace_syscol 
 
-srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $LSS/LSS/scripts/addsys2clus.py --type LRG --basedir /global/cfs/cdirs/desi/survey/catalogs/ --version $1 --survey $survey --extra_clus_dir PIP --verspec $verspec --doimlin y --imsys_zbin fine --replace_syscol 
+srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python scripts/addsys2clus.py --type LRG --basedir /global/cfs/cdirs/desi/survey/catalogs/ --version $1 --survey $survey --extra_clus_dir PIP --verspec $verspec --doimlin y --imsys_zbin fine --replace_syscol 
 
 
 #zcmb
