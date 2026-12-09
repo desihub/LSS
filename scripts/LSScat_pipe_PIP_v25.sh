@@ -17,9 +17,9 @@ survey=DA2
 #clustering catalogs
 #10 minutes
 
-srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $LSS/scripts/main/mkCat_main.py --type ELG_VLO --notqso y  --fulld n --survey $survey --verspec $verspec --clusd y --clusran y --splitGC y --nz y --par y  --basedir /global/cfs/cdirs/desi/survey/catalogs/ --version $1 --compmd altmtl --addNtileweight2full y --extra_clus_dir PIP/
+#srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $LSS/scripts/main/mkCat_main.py --type ELG_VLO --notqso y  --fulld n --survey $survey --verspec $verspec --clusd y --clusran y --splitGC y --nz y --par y  --basedir /global/cfs/cdirs/desi/survey/catalogs/ --version $1 --compmd altmtl --addNtileweight2full y --extra_clus_dir PIP/
 
-srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $LSS/scripts/main/mkCat_main.py --type ELG_LOP --notqso y  --fulld n --survey $survey --verspec $verspec --clusd y --clusran y --splitGC y --nz y --par y  --basedir /global/cfs/cdirs/desi/survey/catalogs/ --version $1 --compmd altmtl --addNtileweight2full y --extra_clus_dir PIP/
+#srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $LSS/scripts/main/mkCat_main.py --type ELG_LOP --notqso y  --fulld n --survey $survey --verspec $verspec --clusd y --clusran y --splitGC y --nz y --par y  --basedir /global/cfs/cdirs/desi/survey/catalogs/ --version $1 --compmd altmtl --addNtileweight2full y --extra_clus_dir PIP/
 
 srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python $LSS/scripts/main/mkCat_main.py --type LRG  --fulld n --survey $survey --verspec $verspec --clusd y --clusran y --splitGC y --nz y --par y  --basedir /global/cfs/cdirs/desi/survey/catalogs/ --version $1 --compmd altmtl --addNtileweight2full y --extra_clus_dir PIP/
 
