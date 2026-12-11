@@ -160,8 +160,8 @@ if __name__ == '__main__':
         if "USE_FABS" in fbah:
             fba_use_fabs = fbah["USE_FABS"]
         else:
-            fba_use_fabs = get_fba_use_fabs(fbah["RUNDATE"])
-        if fba_use_fabs == 0:
+            fba_use_fabs = str(get_fba_use_fabs(fbah["RUNDATE"]))
+        if fba_use_fabs == '0':
             tls0.append(tile)
         elif fba_use_fabs == '1':
             tls1.append(tile)
