@@ -47,12 +47,12 @@ def getcoll(tile):
     ts = '%06i' % tile
 
     fbah = fitsio.read_header('/dvs_ro/cfs/cdirs/desi/target/fiberassign/tiles/trunk/'+ts[:3]+'/fiberassign-'+ts+'.fits.gz')
-    if "USE_FABS" in fbah:
-        fba_use_fabs = fbah["USE_FABS"]
-    else:
-        fba_use_fabs = get_fba_use_fabs(fbah["RUNDATE"])
+    #if "USE_FABS" in fbah:
+    #    fba_use_fabs = fbah["USE_FABS"]
+    #else:
+    #    fba_use_fabs = get_fba_use_fabs(fbah["RUNDATE"])
 
-    os.environ["FIBERASSIGN_USE_FABS"] = str(fba_use_fabs)
+    #os.environ["FIBERASSIGN_USE_FABS"] = str(fba_use_fabs)
 
     #if fbah['FA_VER'][0] == '5':
     dt = fbah['RUNDATE']#[:19]
@@ -151,8 +151,26 @@ def getcoll(tile):
 if __name__ == '__main__':
     from multiprocessing import Pool
     tls = list(t['TILEID'])#[:10])
+    tls0 = []
+    tls1 = []
+    for tile in tls:
+        ts = '%06i' % tile
+
+        fbah = fitsio.read_header('/dvs_ro/cfs/cdirs/desi/target/fiberassign/tiles/trunk/'+ts[:3]+'/fiberassign-'+ts+'.fits.gz')
+        if "USE_FABS" in fbah:
+            fba_use_fabs = fbah["USE_FABS"]
+        else:
+            fba_use_fabs = get_fba_use_fabs(fbah["RUNDATE"])
+        if fba_use_fabs == 0:
+            tls0.append(tile)
+        elif fba_use_fabs == 1:
+            tls1.append(tile)
+        else:
+            sys.exit('fba_use_fabs is '+str(fba_use_fabs))
+    os.environ["FIBERASSIGN_USE_FABS"] = str(0)
+
     with Pool(processes=128) as pool:
-        res = pool.map(getcoll, tls)
+        res = pool.map(getcoll, tls0)
     tiles_notm = []
     nfail = 0
     for i in range(0,len(res)):
@@ -160,6 +178,19 @@ if __name__ == '__main__':
             print(res[i])
             tiles_notm.append(res[i][0])
             nfail += 1
+
+    os.environ["FIBERASSIGN_USE_FABS"] = str(1)
+
+    with Pool(processes=128) as pool:
+        res = pool.map(getcoll, tls1)
+    tiles_notm = []
+    nfail = 0
+    for i in range(0,len(res)):
+        if res[i][2] != res[i][1]:
+            print(res[i])
+            tiles_notm.append(res[i][0])
+            nfail += 1
+
     print('the number of mismatches is '+str(nfail))
     
     #colltot = np.concatenate(res)
