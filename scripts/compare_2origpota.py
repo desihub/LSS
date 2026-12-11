@@ -182,7 +182,8 @@ if __name__ == '__main__':
             print(res[i])
             tiles_notm.append(res[i][0])
             nfail += 1
-
+    print('the number of fabs=0 mismatches is '+str(nfail))
+    
     os.environ["FIBERASSIGN_USE_FABS"] = str(1)
 
     with Pool(processes=128) as pool:
@@ -195,7 +196,7 @@ if __name__ == '__main__':
             tiles_notm.append(res[i][0])
             nfail += 1
 
-    print('the number of mismatches is '+str(nfail))
+    print('the number of total mismatches is '+str(nfail))
     
     #colltot = np.concatenate(res)
     #common.write_LSS(colltot,'/global/cfs/cdirs/desi/survey/catalogs/'+args.survey+'/LSS/collisions-'+args.prog+'.fits')
