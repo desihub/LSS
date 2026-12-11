@@ -22,6 +22,8 @@ import LSS.common_tools as common
 parser = argparse.ArgumentParser()
 parser.add_argument("--prog", choices=['DARK','BRIGHT'])
 parser.add_argument("--survey",default='DA3')
+parser.add_argument("--test", action="store_true",
+                    help="Check only the first tile for each FIBERASSIGN_USE_FABS value")
 
 args = parser.parse_args()
 
@@ -174,7 +176,12 @@ if __name__ == '__main__':
             tls1.append(tile)
         else:
             sys.exit('fba_use_fabs is '+str(fba_use_fabs))
-    with Pool(processes=128, initializer=set_fiberassign_use_fabs, initargs=(0,)) as pool:
+    if args.test:
+        tls0 = tls0[:1]
+        tls1 = tls1[:1]
+
+    processes = 1 if args.test else 128
+    with Pool(processes=processes, initializer=set_fiberassign_use_fabs, initargs=(0,)) as pool:
         res = pool.map(getcoll, tls0)
     tiles_notm = []
     nfail = 0
@@ -185,7 +192,7 @@ if __name__ == '__main__':
             nfail += 1
     nfail0 = nfail
     
-    with Pool(processes=128, initializer=set_fiberassign_use_fabs, initargs=(1,)) as pool:
+    with Pool(processes=processes, initializer=set_fiberassign_use_fabs, initargs=(1,)) as pool:
         res = pool.map(getcoll, tls1)
     
     
