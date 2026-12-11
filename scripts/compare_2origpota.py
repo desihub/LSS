@@ -148,19 +148,23 @@ def getcoll(tile):
 
 #colltot = np.concatenate(colls)
 
+def get_fba_use_fabs_for_tile(tile):
+    ts = '%06i' % tile
+    fbah = fitsio.read_header('/dvs_ro/cfs/cdirs/desi/target/fiberassign/tiles/trunk/'+ts[:3]+'/fiberassign-'+ts+'.fits.gz')
+    if "USE_FABS" in fbah:
+        fba_use_fabs = str(fbah["USE_FABS"])
+    else:
+        fba_use_fabs = str(get_fba_use_fabs(fbah["RUNDATE"]))
+    return tile, fba_use_fabs
+
 if __name__ == '__main__':
     from multiprocessing import Pool
     tls = list(t['TILEID'])#[:10])
     tls0 = []
     tls1 = []
-    for tile in tls:
-        ts = '%06i' % tile
-
-        fbah = fitsio.read_header('/dvs_ro/cfs/cdirs/desi/target/fiberassign/tiles/trunk/'+ts[:3]+'/fiberassign-'+ts+'.fits.gz')
-        if "USE_FABS" in fbah:
-            fba_use_fabs = fbah["USE_FABS"]
-        else:
-            fba_use_fabs = str(get_fba_use_fabs(fbah["RUNDATE"]))
+    with Pool(processes=128) as pool:
+        tile_modes = pool.map(get_fba_use_fabs_for_tile, tls)
+    for tile, fba_use_fabs in tile_modes:
         if fba_use_fabs == '0':
             tls0.append(tile)
         elif fba_use_fabs == '1':
