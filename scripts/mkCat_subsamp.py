@@ -476,6 +476,8 @@ if args.nz == 'y':
         extra_dir = 'nonKP'
         if args.compmd == 'altmtl':
             extra_dir = 'PIP'
+        elif args.compmd == 'NN':
+            extra_dir = 'NN'
         clus_orig = dirin+'/'+extra_dir+'/'+args.input_tracer+'_'+reg+'_clustering.dat.fits' # use original uncut data to get info for consistency / so that angular upweighting can be weighted consistently (for altmtl/PIP)
         if os.path.isfile(clus_orig): # use clustering catalog if it exists (then the process is simpler)
             comp_ntl, weight_ntl = get_ntile_info(clus_orig)
