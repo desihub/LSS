@@ -2,7 +2,7 @@ import numpy as np
 from astropy.table import Table, vstack
 import fitsio
 from LSS.common_tools import write_LSS_scratchcp, splitGC, goodz_infull
-from LSS.globals import main
+# from LSS.globals import main
 from pycorr import setup_logging
 import logging
 import argparse
@@ -10,7 +10,7 @@ import os
 
 
 setup_logging()
-logger = logging.getLogger('combine_BGS_BRIGHT_FAINT')
+logger = logging.getLogger('combine_BGSorELG')
 
 parser = argparse.ArgumentParser(description="Combines BGS_BRIGHT and BGS_FAINT (nonKP) catalogs, full or identical subsamples (use --ccut to specify subsamples; the corresponding BRIGHT and FAINT subsample clustering catalogs must exist before running this script, you can produce them with mkCat_subsamp.py)", formatter_class=argparse.ArgumentDefaultsHelpFormatter)
 parser.add_argument("--ccut", help="if combining subsamples, the string that defines them (default is empty string for full catalogs)", default='')
@@ -20,6 +20,7 @@ parser.add_argument("--version", help="catalog version for input", default='v2')
 parser.add_argument("--survey", help="e.g., Y1, DA2", default='DA2')
 parser.add_argument("--verspec", help="version for redshifts", default='loa-v1')
 parser.add_argument("--outdir", help="directory for output", default=os.environ['SCRATCH'])
+parser.add_argument("--compmd", choices=['not_altmtl', 'altmtl', 'NN'], help="completeness mode, same meaning as in mkCat_subsamp.py: 'not_altmtl' uses FRACZ_TILELOCID (and FRAC_TLOBS_TILES) for completeness; 'altmtl' (PIP/altmtl) uses PROB_OBS, and the input catalogs are looked up in the PIP subdirectory instead of nonKP; 'NN' uses the nearest-neighbor completeness weight NEW_WEIGHTFRACZ", default='not_altmtl')
 parser.add_argument("--tracer", choices=['BGS', 'ELG'], help="which base tracer type is getting combined?", default='BGS')
 parser.add_argument("--data", choices=['y', 'n'], help="write the data catalog?", default='y')
 parser.add_argument("--random_data_ratio", choices=['unity', 'first_original', 'first_subsampled'], help="how to set the random-to-data weight ratio for BRIGHT and FAINT (they must be equal). 'unity' sets the ratio to 1; 'first_original' is closer to the default from LSS catalogs, which takes the first ratio (in this case, BRIGHT) before subsampling; 'first_subsampled' takes the first ratio after subsampling (this keeps the first tracer random weights untouched after subsampling, whereas the previous option upscales them). the original choice was 'unity', but it turned out to cause issues with thecov analytical covariances", default='first_original')
@@ -31,11 +32,15 @@ parser.add_argument("--par", choices=['y', 'n'], help="run different random numb
 args = parser.parse_args()
 logger.info(f"Running with arguments: {args}")
 
-input_dir = os.path.join(args.basedir, args.survey, 'analysis', args.verspec, 'LSScats', args.version, 'nonKP') + '/' # basedir with analysis, where we keep non-standard clustering catalogs
+extra_dir = {'not_altmtl': 'nonKP', 'altmtl': 'PIP', 'NN': 'NN'}[args.compmd] # subdirectory selection
+# Completeness logic (as in mkCat_subsamp.py): the completeness per NTILE is the inverse of the mean completeness weight in data.
+# The extra mean FRAC_TLOBS_TILES factor applies only in 'not_altmtl' mode (for altmtl, PROB_OBS already accounts for it; for NN, the completeness weight is measured directly from data and nz is normalized by data, see common.addnbar)
+use_fttl = args.compmd == 'not_altmtl'
+input_dir = os.path.join(args.basedir, args.survey, 'analysis', args.verspec, 'LSScats', args.version, extra_dir) + '/' # basedir with analysis, where we keep non-standard clustering catalogs
 logger.info(f"Primary input directory is {input_dir}")
 output_dir: str = args.outdir + '/'
 logger.info(f"Output directory is {output_dir}")
-input_dir_main = os.path.join(args.basedir, args.survey, 'LSS', args.verspec, 'LSScats', args.version, 'nonKP') + '/' # basedir with LSS to find the non-cut clustering catalogs, and for fallback if the cut clustering catalogs are not found in the analysis directory
+input_dir_main = os.path.join(args.basedir, args.survey, 'LSS', args.verspec, 'LSScats', args.version, extra_dir) + '/' # basedir with LSS to find the non-cut clustering catalogs, and for fallback if the cut clustering catalogs are not found in the analysis directory
 logger.info(f"Input directory for non-cut catalogs (and fallback) is {input_dir_main}")
 input_dir_main_full = os.path.join(args.basedir, args.survey, 'LSS', args.verspec, 'LSScats', args.version) + '/' # basedir with LSS to find the non-cut full catalogs if needed (for DR3, the non-cut clustering catalogs are not made)
 logger.info(f"Input directory for non-cut full catalogs (if they are needed) is {input_dir_main_full}")
@@ -95,10 +100,19 @@ for (sample, sample_base) in zip(samples, samples_base):
         logger.info(f"Obtaining NTILE data for sample {sample_base} and region {reg}")
         base_clustering_data_fname = input_dir_main + f'{args.tracer}_{sample_base}_{reg}_clustering.dat.fits' # the base sample catalog should be in the main input dir
         if os.path.isfile(base_clustering_data_fname): # use it
-            base_data = fitsio.read(base_clustering_data_fname, columns=['NTILE', 'WEIGHT_COMP', 'FRAC_TLOBS_TILES'])
+            base_data = fitsio.read(base_clustering_data_fname, columns=['NTILE', 'WEIGHT_COMP'] + ['FRAC_TLOBS_TILES'] * use_fttl)
             comp_ntl = np.bincount(base_data['NTILE']-1) / np.bincount(base_data['NTILE']-1, weights=base_data['WEIGHT_COMP']) # inverse of the mean completeness weight in data for each NTILE value (note that it is shifted down by 1)
         else: # use the full catalog to get the NTILE info (particularly for DR3), need extra steps for compatibility with the clustering catalog
-            cols = ['RA', 'DEC', 'NTILE', 'ZWARN', 'DELTACHI2', 'FRACZ_TILELOCID', 'FRAC_TLOBS_TILES']
+            cols = ['RA', 'DEC', 'NTILE', 'ZWARN', 'DELTACHI2']
+            # columns needed to reconstruct WEIGHT_COMP depend on the completeness mode, see below
+            if args.compmd == 'altmtl':
+                cols += ['PROB_OBS']
+            elif args.compmd == 'NN':
+                cols += ['NEW_WEIGHTFRACZ']
+            else:
+                cols += ['FRACZ_TILELOCID']
+            if use_fttl:
+                cols.append('FRAC_TLOBS_TILES')
             if args.tracer == 'ELG':
                 cols.append('o2c')
             base_data = fitsio.read(input_dir_main_full + f'{args.tracer}_{sample_base}_full_HPmapcut.dat.fits', columns=cols)
@@ -121,9 +135,18 @@ for (sample, sample_base) in zip(samples, samples_base):
             base_data = base_data[wz] # apply the "good z" cut to get the same objects as in the clustering catalog
             del wz
             # now should match the clustering catalog
-            comp_ntl = np.bincount(base_data['NTILE']-1) / np.bincount(base_data['NTILE']-1, weights=1/base_data['FRACZ_TILELOCID']) # inverse of the mean completeness weight in data for each NTILE value (note that it is shifted down by 1)
-        fttl = np.bincount(base_data['NTILE']-1, weights=base_data['FRAC_TLOBS_TILES']) / np.bincount(base_data['NTILE']-1) # mean of FRAC_TLOBS_TILES for each (positive integer) NTILE in data (randoms might be more correct for this; note that NTILE is shifted down by 1)
-        comp_ntile_factors[sample][reg] = comp_ntl * fttl # indexed by NTILE-1
+            # reconstruct WEIGHT_COMP as done in mkclusdat, depending on the completeness mode
+            if args.compmd == 'altmtl':
+                weights_comp = 129 / (1 + 128 * base_data['PROB_OBS'])
+            elif args.compmd == 'NN':
+                weights_comp = base_data['NEW_WEIGHTFRACZ']
+            else:
+                weights_comp = 1 / base_data['FRACZ_TILELOCID']
+            comp_ntl = np.bincount(base_data['NTILE']-1) / np.bincount(base_data['NTILE']-1, weights=weights_comp) # inverse of the mean completeness weight in data for each NTILE value (note that it is shifted down by 1)
+        if use_fttl:
+            fttl = np.bincount(base_data['NTILE']-1, weights=base_data['FRAC_TLOBS_TILES']) / np.bincount(base_data['NTILE']-1) # mean of FRAC_TLOBS_TILES for each (positive integer) NTILE in data (randoms might be more correct for this; note that NTILE is shifted down by 1)
+            comp_ntl = comp_ntl * fttl
+        comp_ntile_factors[sample][reg] = comp_ntl # indexed by NTILE-1
         del base_data # free memory
 
 
