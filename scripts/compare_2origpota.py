@@ -21,7 +21,7 @@ import LSS.common_tools as common
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--prog", choices=['DARK','BRIGHT'])
-parser.add_argument("--survey", choices=['Y1','DA2'],default='DA2')
+parser.add_argument("--survey",default='DA3')
 
 args = parser.parse_args()
 
