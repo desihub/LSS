@@ -157,6 +157,9 @@ def get_fba_use_fabs_for_tile(tile):
         fba_use_fabs = str(get_fba_use_fabs(fbah["RUNDATE"]))
     return tile, fba_use_fabs
 
+def set_fiberassign_use_fabs(value):
+    os.environ["FIBERASSIGN_USE_FABS"] = str(value)
+
 if __name__ == '__main__':
     from multiprocessing import Pool
     tls = list(t['TILEID'])#[:10])
@@ -171,9 +174,7 @@ if __name__ == '__main__':
             tls1.append(tile)
         else:
             sys.exit('fba_use_fabs is '+str(fba_use_fabs))
-    os.environ["FIBERASSIGN_USE_FABS"] = str(0)
-
-    with Pool(processes=128) as pool:
+    with Pool(processes=128, initializer=set_fiberassign_use_fabs, initargs=(0,)) as pool:
         res = pool.map(getcoll, tls0)
     tiles_notm = []
     nfail = 0
@@ -184,9 +185,7 @@ if __name__ == '__main__':
             nfail += 1
     nfail0 = nfail
     
-    os.environ["FIBERASSIGN_USE_FABS"] = str(1)
-
-    with Pool(processes=128) as pool:
+    with Pool(processes=128, initializer=set_fiberassign_use_fabs, initargs=(1,)) as pool:
         res = pool.map(getcoll, tls1)
     
     
