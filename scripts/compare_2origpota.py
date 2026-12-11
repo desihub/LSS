@@ -182,20 +182,20 @@ if __name__ == '__main__':
             print(res[i])
             tiles_notm.append(res[i][0])
             nfail += 1
-    print('the number of fabs=0 mismatches is '+str(nfail))
+    nfail0 = nfail
     
     os.environ["FIBERASSIGN_USE_FABS"] = str(1)
 
     with Pool(processes=128) as pool:
         res = pool.map(getcoll, tls1)
-    tiles_notm = []
-    nfail = 0
+    
+    
     for i in range(0,len(res)):
         if res[i][2] != res[i][1]:
             print(res[i])
             tiles_notm.append(res[i][0])
             nfail += 1
-
+    print('the number of fabs=0 mismatches is '+str(nfail0))
     print('the number of total mismatches is '+str(nfail))
     
     #colltot = np.concatenate(res)
