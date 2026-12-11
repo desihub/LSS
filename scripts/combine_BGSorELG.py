@@ -2,7 +2,6 @@ import numpy as np
 from astropy.table import Table, vstack
 import fitsio
 from LSS.common_tools import write_LSS_scratchcp, splitGC, goodz_infull
-# from LSS.globals import main
 from pycorr import setup_logging
 import logging
 import argparse
@@ -114,24 +113,23 @@ for (sample, sample_base) in zip(samples, samples_base):
             if use_fttl:
                 cols.append('FRAC_TLOBS_TILES')
             if args.tracer == 'ELG':
-                cols.append('o2c')
+                cols += ['o2c', 'LOCATION_ASSIGNED']
             base_data = fitsio.read(input_dir_main_full + f'{args.tracer}_{sample_base}_full_HPmapcut.dat.fits', columns=cols)
             # select region (NGC/SGC)
             sel = splitGC(base_data)
             if reg == 'SGC': sel = ~sel
             base_data = base_data[sel]
             del sel
-            # define "good z" cuts from the full catalog to the clustering catalog in accordance with the mkclusdat function for BGS
-            wz = base_data['ZWARN'] == 0
-            wz &= base_data['ZWARN']*0 == 0
-            wz &= base_data['ZWARN'] != 999999
-            wz &= goodz_infull(args.tracer,base_data)
-            #if args.tracer == 'BGS':
-            #    dchi2 = main('BGS_' + sample_base, args.verspec, survey=args.survey).dchi2
-            #    if dchi2 is not None:
-            #        wz &= base_data['DELTACHI2'] > dchi2
-            #elif args.tracer == 'ELG':
-            #    wz &= base_data['o2c'] > 0.9
+            # define "good z" cuts from the full catalog to the clustering catalog in accordance with the mkclusdat function
+            if args.tracer == 'BGS': # mkclusdat: ZWARN == 0 (and valid, != 999999) and DELTACHI2 > 40 (the latter is in goodz_infull)
+                wz = base_data['ZWARN'] == 0
+                wz &= base_data['ZWARN']*0 == 0
+                wz &= base_data['ZWARN'] != 999999
+            elif args.tracer == 'ELG': # mkclusdat: ZWARN only needs to be valid and != 999999 (not 0), o2c > 0.9 (in goodz_infull) and LOCATION_ASSIGNED == 1
+                wz = base_data['ZWARN']*0 == 0
+                wz &= base_data['ZWARN'] != 999999
+                wz &= base_data['LOCATION_ASSIGNED'] == 1
+            wz &= goodz_infull(args.tracer, base_data)
             base_data = base_data[wz] # apply the "good z" cut to get the same objects as in the clustering catalog
             del wz
             # now should match the clustering catalog
