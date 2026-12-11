@@ -63,7 +63,7 @@ def getcoll(tile):
     obstheta = fbah['FIELDROT']
 
     tiles = load_tiles(
-        tiles_file='/dvs_ro/cfs/cdirs/desi/survey/fiberassign/main/'+ts[:3]+'/'+ts+'-tiles.fits',obsha=obsha,obstheta=obstheta,
+        tiles_file='/dvs_ro/cfs/cdirs/desi/survey/fiberassign/main/'+ts[:3]+'/'+ts+'-tiles.fits',obsha=obsha,obstheta=obstheta,obstime=fbah['FA_PLAN'],
         select=[tile])
 
     tids = tiles.id
