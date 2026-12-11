@@ -163,7 +163,7 @@ if __name__ == '__main__':
             fba_use_fabs = get_fba_use_fabs(fbah["RUNDATE"])
         if fba_use_fabs == 0:
             tls0.append(tile)
-        elif fba_use_fabs == 1:
+        elif fba_use_fabs == '1':
             tls1.append(tile)
         else:
             sys.exit('fba_use_fabs is '+str(fba_use_fabs))
