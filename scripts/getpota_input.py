@@ -167,7 +167,7 @@ def getpa(ind):
     t.write(tilefn, overwrite=True)
 
     tiles = load_tiles(
-        tiles_file=tilefn, obsha=obsha, obstheta=obstheta,
+        tiles_file=tilefn, obsha=obsha, obstheta=obstheta, obstime=fbah['FA_PLAN'],
         select=[tile])
 
     tids = tiles.id
