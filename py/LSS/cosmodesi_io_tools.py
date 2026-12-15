@@ -95,15 +95,16 @@ def get_regions(survey, rec=False):
     return regions
 
 
-# Regions selected from the NGC catalogs by PHOTSYS: region -> (catalog region, PHOTSYS value)
-PHOTSYS_SUBREGIONS = {'N': ('NGC', 'N'), 'NGCS': ('NGC', 'S')}
+# Regions built from the NGC/SGC catalogs when they have no dedicated ones:
+# region -> list of (catalog region, PHOTSYS value to select or None for all)
+PHOTSYS_SUBREGIONS = {'N': [('NGC', 'N')], 'NGCS': [('NGC', 'S')], 'S': [('SGC', None), ('NGC', 'S')]}
 
 
-def photsys_mask(catalog, region):
-    """Mask selecting the PHOTSYS value for regions in PHOTSYS_SUBREGIONS; all True for other regions."""
-    if region not in PHOTSYS_SUBREGIONS:
+def photsys_mask(catalog, photsys):
+    """Mask selecting the given PHOTSYS value; all True if photsys is None."""
+    if photsys is None:
         return np.ones(len(catalog), dtype='?')
-    return np.char.strip(np.asarray(catalog['PHOTSYS']).astype(str)) == PHOTSYS_SUBREGIONS[region][1]
+    return np.char.strip(np.asarray(catalog['PHOTSYS']).astype(str)) == photsys
 
 
 def _catalogs_exist(cat_fns):
@@ -465,20 +466,27 @@ def read_clustering_positions_weights(distance, zlim =(0., np.inf), maglim=None,
             positions, weights = [], []
             for reg in region:
                 cat_fns = catalog_fn(ctype='clustering', name=name, region=reg, **kwargs)
-                photsys_reg = None
+                parts = [(cat_fns, None)]  # list of (catalog file name(s), PHOTSYS to select)
                 if reg in PHOTSYS_SUBREGIONS and not _catalogs_exist(cat_fns):
-                    # no dedicated N/NGCS catalogs: read NGC ones and select by PHOTSYS
-                    photsys_reg = reg
-                    cat_fns = catalog_fn(ctype='clustering', name=name, region=PHOTSYS_SUBREGIONS[reg][0], **kwargs)
-                    logger.info('No {} {} clustering catalogs found, selecting PHOTSYS from NGC ones.'.format(reg, name))
+                    # no dedicated catalogs: combine NGC/SGC ones, selecting by PHOTSYS
+                    parts = [(catalog_fn(ctype='clustering', name=name, region=cat_reg, **kwargs), photsys) for cat_reg, photsys in PHOTSYS_SUBREGIONS[reg]]
+                    logger.info('No {} {} clustering catalogs found, combining {}.'.format(reg, name, PHOTSYS_SUBREGIONS[reg]))
                 #if name=='data':
-                logger.info('Loading {}.'.format(cat_fns))
+                logger.info('Loading {}.'.format([part[0] for part in parts]))
                 logger.info(name+' fac_ntmp is '+str(fac_ntmp))
-                isscalar = not isinstance(cat_fns, (tuple, list))
+                isscalar = not isinstance(parts[0][0], (tuple, list))
    
                 
                 if isscalar:
-                    cat_fns = [cat_fns]
+                    parts = [([fn], photsys) for fn, photsys in parts]
+                cat_fns = parts[0][0]
+                def _get_combined_tab(i):
+                    # i-th catalog (data or random file index), stacked over parts with PHOTSYS selection
+                    tabs = []
+                    for fns, photsys in parts:
+                        tab = _get_tab(fns[i])
+                        tabs.append(tab[photsys_mask(tab, photsys)])
+                    return tabs[0] if len(tabs) == 1 else vstack(tabs, metadata_conflicts='silent')
                 if name=='data':
                     def _get_tab(cat_fn):
                         if '.fits' in cat_fn:
@@ -496,17 +504,15 @@ def read_clustering_positions_weights(distance, zlim =(0., np.inf), maglim=None,
                                 if 'Z' in list(tab.dtype.names):
                                     tab.remove_column('Z')
                                 tab.rename_column('RSDZ', 'Z')    
-                        return tab[photsys_mask(tab, photsys_reg)]
-                    positions_weights = [get_clustering_positions_weights(_get_tab(cat_fn), distance, zlim=zlim, maglim=maglim, weight_type=weight_type, name=name, option=option,P0=P0) for cat_fn in cat_fns]
+                        return tab
+                    positions_weights = [get_clustering_positions_weights(_get_combined_tab(i), distance, zlim=zlim, maglim=maglim, weight_type=weight_type, name=name, option=option,P0=P0) for i in range(len(cat_fns))]
                 else:
                     if '.fits' in cat_fns[0]:
                         read_func = Table.read
                     elif '.h5' in cat_fns[0]:
                         read_func = common.read_hdf5_blosc
-                    def _get_tab(cat_fn):
-                        tab = read_func(cat_fn)
-                        return tab[photsys_mask(tab, photsys_reg)]
-                    positions_weights = [get_clustering_positions_weights(_get_tab(cat_fn), distance, zlim=zlim, maglim=maglim, weight_type=weight_type, name=name, option=option,P0=P0,fac_ntmp=fac_ntmp) for cat_fn in cat_fns]
+                    _get_tab = read_func
+                    positions_weights = [get_clustering_positions_weights(_get_combined_tab(i), distance, zlim=zlim, maglim=maglim, weight_type=weight_type, name=name, option=option,P0=P0,fac_ntmp=fac_ntmp) for i in range(len(cat_fns))]
                 
                 if isscalar:
                     positions.append(positions_weights[0][0])
@@ -557,8 +563,8 @@ def get_full_positions_weights(catalog, name='data', weight_type='default', fibe
     mask = np.ones(len(catalog), dtype='?')
     #if region in ['DS', 'DN']:
     if region != 'full':
-        mask &= select_region(catalog['RA'], catalog['DEC'], PHOTSYS_SUBREGIONS.get(region, (region,))[0])
-        mask &= photsys_mask(catalog, region)
+        # union over parts of (catalog region & PHOTSYS selection)
+        mask &= np.any([select_region(catalog['RA'], catalog['DEC'], cat_reg) & photsys_mask(catalog, photsys) for cat_reg, photsys in PHOTSYS_SUBREGIONS.get(region, [(region, None)])], axis=0)
     #elif region:
     #    #mask &= catalog['PHOTSYS'] == region.strip('_')
     #    mask &= catalog['PHOTSYS'] == region.strip('GC')
