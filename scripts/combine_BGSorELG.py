@@ -31,7 +31,7 @@ parser.add_argument("--par", choices=['y', 'n'], help="run different random numb
 args = parser.parse_args()
 logger.info(f"Running with arguments: {args}")
 
-extra_dir = {'not_altmtl': 'nonKP', 'altmtl': 'PIP', 'NN': 'NN'}[args.compmd] # subdirectory selection
+extra_dir = {'not_altmtl': 'nonKP', 'altmtl': 'PIP', 'NN': 'CMBLENS'}[args.compmd] # subdirectory selection
 # Completeness logic (as in mkCat_subsamp.py): the completeness per NTILE is the inverse of the mean completeness weight in data.
 # The extra mean FRAC_TLOBS_TILES factor applies only in 'not_altmtl' mode (for altmtl, PROB_OBS already accounts for it; for NN, the completeness weight is measured directly from data and nz is normalized by data, see common.addnbar)
 use_fttl = args.compmd == 'not_altmtl'
