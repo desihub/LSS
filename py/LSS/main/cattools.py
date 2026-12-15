@@ -4194,57 +4194,9 @@ def add_zfail_weight2full(indir,tp='',tsnrcut=80,readpars=False,hpmapcut='_HPmap
 #         
 
 
-
-def mkclusdat(fl,redo_fracz=False,NN=False,weighttileloc=True,zmask=False,correct_zcmb='n',tp='',dchi2=9,rcut=None,ntilecut=0,ccut=None,ebits=None,zmin=0,zmax=6,write_cat='y',splitNS='n',return_cat='n',compmd='ran',kemd='',wsyscol=None,use_map_veto='',subfrac=1,zsplit=None, ismock=False,logger=None,extradir='', extracols=None,exttp='.fits'):
+def mkclusdat_selection_from_full(ff, tp: str, dchi2: float | None, ismock: bool = False, logger=None):
     import LSS.common_tools as common
     from LSS import ssr_tools
-    '''
-    fl is the root of the input/output file
-    weighttileloc determines whether to include 1/FRACZ_TILELOCID as a completeness weight
-    zmask determines whether to apply a mask at some given redshift
-    tp is the target type
-    dchi2 is the threshold for keeping as a good redshift
-    
-
-    '''
-    if write_cat == 'n' and return_cat == 'n':
-        print('writing and returning both set to n, this will do nothing so exiting!')
-        return True
-    
-    wzm = '_'
-    if ccut is not None:
-        wzm = ccut+'_' #you could change this to however you want the file names to turn out
-
-    if zmask:
-        wzm += 'zmask_'
-    if rcut is not None:
-        wzm += 'rmin'+str(rcut[0])+'rmax'+str(rcut[1])+'_'
-    if ntilecut > 0:
-        wzm += 'ntileg'+str(ntilecut)+'_'
-    outf = (fl+wzm+'clustering.dat.fits').replace(tp,extradir+tp)
-    
-    in_fn = fl+'_full'+use_map_veto+'.dat'
-    if os.path.isfile(in_fn+'.h5'):
-        common.printlog('reading '+in_fn+'.h5',logger)
-        ff = common.read_hdf5_blosc(in_fn.replace('global', 'dvs_ro')+'.h5')
-    elif os.path.isfile(in_fn+'.fits'):
-        common.printlog('reading '+in_fn+'.fits',logger)
-        ff = Table.read(in_fn.replace('global', 'dvs_ro')+'.fits')
-    else:
-        common.printlog('did not find file associated with '+in_fn)
-    #if redo_fracz and 'NEW_WEIGHTFRACZ' not in list(ff.dtype.names):
-    #    ff['NEW_WEIGHTFRACZ'] = common.get_fracz_pNNweight(ff, get_nnweight=NN,logger=logger)
-    if NN and 'WEIGHTFRACZNN' not in list(ff.dtype.names):
-        ff['WEIGHTFRACZNN'] = common.mk_fracz_pNNweight(ff,logger=logger)
-        
-    #ff = Table.read(fl+'_full'+use_map_veto+'.dat.fits'.replace('global','dvs_ro'))
-    if wsyscol is not None:
-        ff['WEIGHT_SYS'] = np.copy(ff[wsyscol])
-    cols = list(ff.dtype.names)
-    if 'Z' in cols:
-        print('Z column already in full file')
-    else:
-        ff['Z_not4clus'].name = 'Z'
     if tp[:3] == 'QSO':
 
         #good redshifts are currently just the ones that should have been defined in the QSO file when merged in full
@@ -4304,6 +4256,60 @@ def mkclusdat(fl,redo_fracz=False,NN=False,weighttileloc=True,zmask=False,correc
             common.printlog('length after dchi2 cut '+str(len(ff[wz])),logger)
         #wz &= ff['TSNR2_BGS'] > tsnrcut
         #print('length after tsnrcut '+str(len(ff[wz])))
+
+
+
+def mkclusdat(fl,redo_fracz=False,NN=False,weighttileloc=True,zmask=False,correct_zcmb='n',tp='',dchi2=9,rcut=None,ntilecut=0,ccut=None,ebits=None,zmin=0,zmax=6,write_cat='y',splitNS='n',return_cat='n',compmd='ran',kemd='',wsyscol=None,use_map_veto='',subfrac=1,zsplit=None, ismock=False,logger=None,extradir='', extracols=None,exttp='.fits'):
+    import LSS.common_tools as common
+    '''
+    fl is the root of the input/output file
+    weighttileloc determines whether to include 1/FRACZ_TILELOCID as a completeness weight
+    zmask determines whether to apply a mask at some given redshift
+    tp is the target type
+    dchi2 is the threshold for keeping as a good redshift
+    
+
+    '''
+    if write_cat == 'n' and return_cat == 'n':
+        print('writing and returning both set to n, this will do nothing so exiting!')
+        return True
+    
+    wzm = '_'
+    if ccut is not None:
+        wzm = ccut+'_' #you could change this to however you want the file names to turn out
+
+    if zmask:
+        wzm += 'zmask_'
+    if rcut is not None:
+        wzm += 'rmin'+str(rcut[0])+'rmax'+str(rcut[1])+'_'
+    if ntilecut > 0:
+        wzm += 'ntileg'+str(ntilecut)+'_'
+    outf = (fl+wzm+'clustering.dat.fits').replace(tp,extradir+tp)
+    
+    in_fn = fl+'_full'+use_map_veto+'.dat'
+    if os.path.isfile(in_fn+'.h5'):
+        common.printlog('reading '+in_fn+'.h5',logger)
+        ff = common.read_hdf5_blosc(in_fn.replace('global', 'dvs_ro')+'.h5')
+    elif os.path.isfile(in_fn+'.fits'):
+        common.printlog('reading '+in_fn+'.fits',logger)
+        ff = Table.read(in_fn.replace('global', 'dvs_ro')+'.fits')
+    else:
+        common.printlog('did not find file associated with '+in_fn)
+    #if redo_fracz and 'NEW_WEIGHTFRACZ' not in list(ff.dtype.names):
+    #    ff['NEW_WEIGHTFRACZ'] = common.get_fracz_pNNweight(ff, get_nnweight=NN,logger=logger)
+    if NN and 'WEIGHTFRACZNN' not in list(ff.dtype.names):
+        ff['WEIGHTFRACZNN'] = common.mk_fracz_pNNweight(ff,logger=logger)
+        
+    #ff = Table.read(fl+'_full'+use_map_veto+'.dat.fits'.replace('global','dvs_ro'))
+    if wsyscol is not None:
+        ff['WEIGHT_SYS'] = np.copy(ff[wsyscol])
+    cols = list(ff.dtype.names)
+    if 'Z' in cols:
+        print('Z column already in full file')
+    else:
+        ff['Z_not4clus'].name = 'Z'
+
+    wz = mkclusdat_selection_from_full(ff, tp, dchi2=dchi2, ismock=ismock, logger=logger)
 
     if correct_zcmb == 'y':
         zcmb = common.get_zcmbdipole(ff['RA'],ff['DEC'])
