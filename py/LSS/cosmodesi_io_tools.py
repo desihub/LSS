@@ -95,6 +95,17 @@ def get_regions(survey, rec=False):
     return regions
 
 
+# Regions selected from the NGC catalogs by PHOTSYS: region -> (catalog region, PHOTSYS value)
+PHOTSYS_SUBREGIONS = {'N': ('NGC', 'N'), 'NGCS': ('NGC', 'S')}
+
+
+def photsys_mask(catalog, region):
+    """Mask selecting the PHOTSYS value for regions in PHOTSYS_SUBREGIONS; all True for other regions."""
+    if region not in PHOTSYS_SUBREGIONS:
+        return np.ones(len(catalog), dtype='?')
+    return np.char.strip(np.asarray(catalog['PHOTSYS']).astype(str)) == PHOTSYS_SUBREGIONS[region][1]
+
+
 def select_region(ra, dec, region):
     mask_ra = (ra > 100 - dec)
     mask_ra &= (ra < 280 + dec)
@@ -446,7 +457,8 @@ def read_clustering_positions_weights(distance, zlim =(0., np.inf), maglim=None,
 
             positions, weights = [], []
             for reg in region:
-                cat_fns = catalog_fn(ctype='clustering', name=name, region=reg, **kwargs)
+                cat_reg = PHOTSYS_SUBREGIONS.get(reg, (reg,))[0]  # N, NGCS are read from NGC catalogs
+                cat_fns = catalog_fn(ctype='clustering', name=name, region=cat_reg, **kwargs)
                 #if name=='data':
                 logger.info('Loading {}.'.format(cat_fns))
                 logger.info(name+' fac_ntmp is '+str(fac_ntmp))
@@ -472,14 +484,17 @@ def read_clustering_positions_weights(distance, zlim =(0., np.inf), maglim=None,
                                 if 'Z' in list(tab.dtype.names):
                                     tab.remove_column('Z')
                                 tab.rename_column('RSDZ', 'Z')    
-                        return tab
+                        return tab[photsys_mask(tab, reg)]
                     positions_weights = [get_clustering_positions_weights(_get_tab(cat_fn), distance, zlim=zlim, maglim=maglim, weight_type=weight_type, name=name, option=option,P0=P0) for cat_fn in cat_fns]
                 else:
                     if '.fits' in cat_fns[0]:
                         read_func = Table.read
                     elif '.h5' in cat_fns[0]:
                         read_func = common.read_hdf5_blosc
-                    positions_weights = [get_clustering_positions_weights(read_func(cat_fn), distance, zlim=zlim, maglim=maglim, weight_type=weight_type, name=name, option=option,P0=P0,fac_ntmp=fac_ntmp) for cat_fn in cat_fns]
+                    def _get_tab(cat_fn):
+                        tab = read_func(cat_fn)
+                        return tab[photsys_mask(tab, reg)]
+                    positions_weights = [get_clustering_positions_weights(_get_tab(cat_fn), distance, zlim=zlim, maglim=maglim, weight_type=weight_type, name=name, option=option,P0=P0,fac_ntmp=fac_ntmp) for cat_fn in cat_fns]
                 
                 if isscalar:
                     positions.append(positions_weights[0][0])
@@ -530,7 +545,8 @@ def get_full_positions_weights(catalog, name='data', weight_type='default', fibe
     mask = np.ones(len(catalog), dtype='?')
     #if region in ['DS', 'DN']:
     if region != 'full':
-        mask &= select_region(catalog['RA'], catalog['DEC'], region)
+        mask &= select_region(catalog['RA'], catalog['DEC'], PHOTSYS_SUBREGIONS.get(region, (region,))[0])
+        mask &= photsys_mask(catalog, region)
     #elif region:
     #    #mask &= catalog['PHOTSYS'] == region.strip('_')
     #    mask &= catalog['PHOTSYS'] == region.strip('GC')
