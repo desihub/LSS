@@ -4261,6 +4261,21 @@ def mkclusdat_selection_from_full(ff, tp: str, dchi2: float | None, ismock: bool
     return wz
 
 
+def mkclusdat_selection_from_full_BGSorELG(ff, tp):
+    "Alternative implementation for BGS and ELG, moved from combine_BGSorELG.py"
+    from LSS.common_tools import goodz_infull
+    if tp == 'BGS': # mkclusdat: ZWARN == 0 (and valid, != 999999) and DELTACHI2 > 40 (the latter is in goodz_infull)
+        wz = ff['ZWARN'] == 0
+        wz &= ff['ZWARN']*0 == 0
+        wz &= ff['ZWARN'] != 999999
+    elif tp == 'ELG': # mkclusdat: ZWARN only needs to be valid and != 999999 (not 0), o2c > 0.9 (in goodz_infull) and LOCATION_ASSIGNED == 1
+        wz = ff['ZWARN']*0 == 0
+        wz &= ff['ZWARN'] != 999999
+        wz &= ff['LOCATION_ASSIGNED'] == 1
+    wz &= goodz_infull(tp, ff)
+    return wz
+
+
 
 def mkclusdat(fl,redo_fracz=False,NN=False,weighttileloc=True,zmask=False,correct_zcmb='n',tp='',dchi2=9,rcut=None,ntilecut=0,ccut=None,ebits=None,zmin=0,zmax=6,write_cat='y',splitNS='n',return_cat='n',compmd='ran',kemd='',wsyscol=None,use_map_veto='',subfrac=1,zsplit=None, ismock=False,logger=None,extradir='', extracols=None,exttp='.fits'):
     import LSS.common_tools as common

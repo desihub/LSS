@@ -120,16 +120,8 @@ for (sample, sample_base) in zip(samples, samples_base):
             if reg == 'SGC': sel = ~sel
             base_data = base_data[sel]
             del sel
-            # define "good z" cuts from the full catalog to the clustering catalog in accordance with the mkclusdat function
-            if args.tracer == 'BGS': # mkclusdat: ZWARN == 0 (and valid, != 999999) and DELTACHI2 > 40 (the latter is in goodz_infull)
-                wz = base_data['ZWARN'] == 0
-                wz &= base_data['ZWARN']*0 == 0
-                wz &= base_data['ZWARN'] != 999999
-            elif args.tracer == 'ELG': # mkclusdat: ZWARN only needs to be valid and != 999999 (not 0), o2c > 0.9 (in goodz_infull) and LOCATION_ASSIGNED == 1
-                wz = base_data['ZWARN']*0 == 0
-                wz &= base_data['ZWARN'] != 999999
-                wz &= base_data['LOCATION_ASSIGNED'] == 1
-            wz &= goodz_infull(args.tracer, base_data)
+            from LSS.main import cattools as ct
+            wz = ct.mkclusdat_selection_from_full_BGSorELG(base_data, args.tracer) # define "good z" cuts from the full catalog to the clustering catalog in accordance with the mkclusdat function
             base_data = base_data[wz] # apply the "good z" cut to get the same objects as in the clustering catalog
             del wz
             # now should match the clustering catalog
