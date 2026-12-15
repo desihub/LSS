@@ -412,42 +412,7 @@ def get_ntile_info_from_full(full_orig_fname, tp, reg, ismock=False):
     if reg == 'SGC': sel = ~sel
     ff = ff[sel]
     del sel
-    # define "good z" cuts from the full catalog to the clustering catalog, based on the tracer type, in accordance with the mkclusdat function
-    if tp[:3] == 'QSO':
-        #good redshifts are currently just the ones that should have been defined in the QSO file when merged in full
-        wz = ff['Z']*0 == 0
-        wz &= ff['Z'] != 999999
-        wz &= ff['Z'] != 1.e20
-        wz &= ff['ZWARN'] != 999999
-        if ismock:
-            wz &= ff['TARGETID'] < 419430400000000
-    if tp[:3] == 'ELG':
-        wz = ff['ZWARN']*0 == 0
-        wz &= ff['ZWARN'] != 999999
-        if dchi2 is not None:
-            wz &= ff['o2c'] > dchi2
-        wz &= ff['LOCATION_ASSIGNED'] == 1
-        if ismock:
-            wz &= ff['TARGETID'] < 838860800000000
-    if tp[:3] == 'LRG' or tp[:3] == 'LGE':
-        print('applying extra cut for LRGs')
-        # Custom DELTACHI2 vs z cut from Rongpu
-        wz = ff['ZWARN'] == 0
-        wz &= ff['ZWARN']*0 == 0
-        wz &= ff['ZWARN'] != 999999
-        if ismock:
-            wz &= ff['Z']<1.5
-        else:
-            if dchi2 is not None:
-                from LSS import ssr_tools
-                selg = ssr_tools.LRG_goodz(ff)
-                wz &= selg
-    if tp[:3] == 'BGS':
-        wz = ff['ZWARN'] == 0
-        wz &= ff['ZWARN']*0 == 0
-        wz &= ff['ZWARN'] != 999999
-        if dchi2 is not None:
-            wz &= ff['DELTACHI2'] > dchi2
+    wz = ct.mkclusdat_selection_from_full(ff, tp, dchi2=dchi2, ismock=False) # define "good z" cuts from the full catalog to the clustering catalog, based on the tracer type, in accordance with the mkclusdat function
     ff = ff[wz] # apply the "good z" cut to get the same objects as in the clustering catalog
     del wz
     if args.compmd == 'NN':
