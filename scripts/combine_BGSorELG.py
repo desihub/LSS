@@ -11,7 +11,7 @@ import os
 setup_logging()
 logger = logging.getLogger('combine_BGSorELG')
 
-parser = argparse.ArgumentParser(description="Combines BGS_BRIGHT and BGS_FAINT (nonKP) catalogs, full or identical subsamples (use --ccut to specify subsamples; the corresponding BRIGHT and FAINT subsample clustering catalogs must exist before running this script, you can produce them with mkCat_subsamp.py)", formatter_class=argparse.ArgumentDefaultsHelpFormatter)
+parser = argparse.ArgumentParser(description="Combines BGS_BRIGHT and BGS_FAINT or ELG_LOPnotqso and ELG_VLOnotqso (nonKP) catalogs, full or identical subsamples (use --ccut to specify subsamples; the corresponding BRIGHT and FAINT subsample clustering catalogs must exist before running this script, you can produce them with mkCat_subsamp.py)", formatter_class=argparse.ArgumentDefaultsHelpFormatter)
 parser.add_argument("--ccut", help="if combining subsamples, the string that defines them (default is empty string for full catalogs)", default='')
 #arguments to find input data
 parser.add_argument("--basedir", help="base directory for input, note that a versioning structure is expected under this directory", default='/dvs_ro/cfs/cdirs/desi/survey/catalogs/')
