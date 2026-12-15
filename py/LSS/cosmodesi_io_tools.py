@@ -106,6 +106,13 @@ def photsys_mask(catalog, region):
     return np.char.strip(np.asarray(catalog['PHOTSYS']).astype(str)) == PHOTSYS_SUBREGIONS[region][1]
 
 
+def _catalogs_exist(cat_fns):
+    """Whether catalog_fn output (file name, list of file names or None) points to existing files."""
+    if cat_fns is None: return False
+    if isinstance(cat_fns, str): cat_fns = [cat_fns]
+    return all(os.path.isfile(fn) for fn in cat_fns)
+
+
 def select_region(ra, dec, region):
     mask_ra = (ra > 100 - dec)
     mask_ra &= (ra < 280 + dec)
@@ -457,8 +464,13 @@ def read_clustering_positions_weights(distance, zlim =(0., np.inf), maglim=None,
 
             positions, weights = [], []
             for reg in region:
-                cat_reg = PHOTSYS_SUBREGIONS.get(reg, (reg,))[0]  # N, NGCS are read from NGC catalogs
-                cat_fns = catalog_fn(ctype='clustering', name=name, region=cat_reg, **kwargs)
+                cat_fns = catalog_fn(ctype='clustering', name=name, region=reg, **kwargs)
+                photsys_reg = None
+                if reg in PHOTSYS_SUBREGIONS and not _catalogs_exist(cat_fns):
+                    # no dedicated N/NGCS catalogs: read NGC ones and select by PHOTSYS
+                    photsys_reg = reg
+                    cat_fns = catalog_fn(ctype='clustering', name=name, region=PHOTSYS_SUBREGIONS[reg][0], **kwargs)
+                    logger.info('No {} {} clustering catalogs found, selecting PHOTSYS from NGC ones.'.format(reg, name))
                 #if name=='data':
                 logger.info('Loading {}.'.format(cat_fns))
                 logger.info(name+' fac_ntmp is '+str(fac_ntmp))
@@ -484,7 +496,7 @@ def read_clustering_positions_weights(distance, zlim =(0., np.inf), maglim=None,
                                 if 'Z' in list(tab.dtype.names):
                                     tab.remove_column('Z')
                                 tab.rename_column('RSDZ', 'Z')    
-                        return tab[photsys_mask(tab, reg)]
+                        return tab[photsys_mask(tab, photsys_reg)]
                     positions_weights = [get_clustering_positions_weights(_get_tab(cat_fn), distance, zlim=zlim, maglim=maglim, weight_type=weight_type, name=name, option=option,P0=P0) for cat_fn in cat_fns]
                 else:
                     if '.fits' in cat_fns[0]:
@@ -493,7 +505,7 @@ def read_clustering_positions_weights(distance, zlim =(0., np.inf), maglim=None,
                         read_func = common.read_hdf5_blosc
                     def _get_tab(cat_fn):
                         tab = read_func(cat_fn)
-                        return tab[photsys_mask(tab, reg)]
+                        return tab[photsys_mask(tab, photsys_reg)]
                     positions_weights = [get_clustering_positions_weights(_get_tab(cat_fn), distance, zlim=zlim, maglim=maglim, weight_type=weight_type, name=name, option=option,P0=P0,fac_ntmp=fac_ntmp) for cat_fn in cat_fns]
                 
                 if isscalar:
