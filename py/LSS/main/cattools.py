@@ -4195,6 +4195,7 @@ def add_zfail_weight2full(indir,tp='',tsnrcut=80,readpars=False,hpmapcut='_HPmap
 
 
 def mkclusdat_selection_from_full(ff, tp: str, dchi2: float | None, ismock: bool = False, logger=None):
+    "Reproduce the selection of good data from the full catalog for clustering catalogs. To be reused in other places."
     import LSS.common_tools as common
     from LSS import ssr_tools
     if tp[:3] == 'QSO':
@@ -4256,6 +4257,8 @@ def mkclusdat_selection_from_full(ff, tp: str, dchi2: float | None, ismock: bool
             common.printlog('length after dchi2 cut '+str(len(ff[wz])),logger)
         #wz &= ff['TSNR2_BGS'] > tsnrcut
         #print('length after tsnrcut '+str(len(ff[wz])))
+    
+    return wz
 
 
 
