@@ -360,15 +360,17 @@ def corr_fn(file_type='npy', region='', tracer='ELG', tracer2=None, zmin=0, zmax
 def parse_zlims(tokens):
     """
     Parse redshift-limit tokens into a list of (zmin, zmax) ranges.
-    Plain numbers are edges: each run of consecutive edges becomes adjacent bins.
+    Plain numbers are edges: each run of consecutive increasing edges becomes adjacent bins;
+    an edge not greater than the previous one starts a new run.
     'zmin:zmax' tokens are explicit ranges (may overlap others) and also end the current run of edges.
-    E.g. ['0', '0.1', '0.2', '0.3', '0.1:0.3'] -> [(0, 0.1), (0.1, 0.2), (0.2, 0.3), (0.1, 0.3)].
+    E.g. ['0', '0.1', '0.2', '0.3', '0.1:0.3'] -> [(0, 0.1), (0.1, 0.2), (0.2, 0.3), (0.1, 0.3)],
+    ['0', '0.1', '0.2', '0.3', '0.1', '0.3'] -> [(0, 0.1), (0.1, 0.2), (0.2, 0.3), (0.1, 0.3)].
     """
     zlims, edges = [], []
 
     def flush():
         if len(edges) == 1:
-            raise ValueError('lone redshift edge {} needs a neighbour (or use zmin:zmax syntax)'.format(edges[0]))
+            raise ValueError('lone redshift edge {} needs a larger neighbor after it; edges must increase within a run (or use zmin:zmax syntax)'.format(edges[0]))
         zlims.extend(zip(edges[:-1], edges[1:]))
         edges.clear()
 
@@ -383,7 +385,10 @@ def parse_zlims(tokens):
                 raise ValueError('redshift range {} must have zmin < zmax'.format(token))
             zlims.append((zmin, zmax))
         else:
-            edges.append(float(token))
+            edge = float(token)
+            if edges and edge <= edges[-1]:  # non-increasing edge starts a new run
+                flush()
+            edges.append(edge)
     flush()
     return list(dict.fromkeys(zlims))  # drop duplicates, keep order
 
