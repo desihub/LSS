@@ -4198,8 +4198,8 @@ def mkclusdat_selection_from_full(ff, tp: str, dchi2: float | None, ismock: bool
     "Reproduce the selection of good data from the full catalog for clustering catalogs. To be reused in other places."
     import LSS.common_tools as common
     from LSS import ssr_tools
-    if tp[:3] == 'QSO':
-
+    tp3 = tp[:3]
+    if tp3 == 'QSO':
         #good redshifts are currently just the ones that should have been defined in the QSO file when merged in full
         wz = ff['Z']*0 == 0
         wz &= ff['Z'] != 999999
@@ -4207,14 +4207,16 @@ def mkclusdat_selection_from_full(ff, tp: str, dchi2: float | None, ismock: bool
         wz &= ff['ZWARN'] != 999999
         if ismock:
             wz &= ff['TARGETID'] < 419430400000000
-        #if not ismock:
-        #    wz &= ff['TSNR2_ELG'] > tsnrcut
+        return wz
 
-    if tp[:3] == 'ELG':
-        #ff = get_ELG_SSR_tile(ff,dchi2,tsnrcut=tsnrcut)
-        wz = ff['ZWARN']*0 == 0
-        
-        wz &= ff['ZWARN'] != 999999
+    if tp3 not in ('ELG', 'LRG', 'LGE', 'BGS'):
+        raise ValueError(f'Unsupported tracer type {tp}')
+
+    # common to ELG, LRG and BGS: ZWARN valid and != 999999
+    wz = ff['ZWARN']*0 == 0
+    wz &= ff['ZWARN'] != 999999
+
+    if tp3 == 'ELG':
         if dchi2 is not None:
             wz &= ff['o2c'] > dchi2
             common.printlog('length after oII cut '+str(len(ff[wz])),logger)
@@ -4222,42 +4224,26 @@ def mkclusdat_selection_from_full(ff, tp: str, dchi2: float | None, ismock: bool
         if ismock:
             wz &= ff['TARGETID'] < 838860800000000
         common.printlog('length after also making sure location assigned '+str(len(ff[wz])),logger)
-        #if not ismock:
-        #    wz &= ff['TSNR2_ELG'] > tsnrcut
-        #    common.printlog('length after tsnrcut '+str(len(ff[wz])),logger)
+        return wz
 
-    if tp[:3] == 'LRG' or tp[:3] == 'LGE':
-        print('applying extra cut for LRGs')
-        # Custom DELTACHI2 vs z cut from Rongpu
-        wz = ff['ZWARN'] == 0
-        wz &= ff['ZWARN']*0 == 0
-        wz &= ff['ZWARN'] != 999999
-        if ismock:
-            wz &= ff['Z']<1.5
-        else:
-            if dchi2 is not None:
-                selg = ssr_tools.LRG_goodz(ff)
-                wz &= selg
+    # LRG and BGS additionally require ZWARN == 0
+    wz &= ff['ZWARN'] == 0
 
-        #wz &= ff['DELTACHI2'] > dchi2
-        common.printlog('length after Rongpu cut '+str(len(ff[wz])),logger)
-        
-        #if not ismock:
-        #    wz &= ff['TSNR2_ELG'] > tsnrcut
-        #    print('length after tsnrcut '+str(len(ff[wz])))
-
-    if tp[:3] == 'BGS':
-        wz = ff['ZWARN'] == 0
-        wz &= ff['ZWARN']*0 == 0
-        wz &= ff['ZWARN'] != 999999
-
+    if tp3 == 'BGS':
         if dchi2 is not None:
             print('applying extra cut for BGS')
             wz &= ff['DELTACHI2'] > dchi2
             common.printlog('length after dchi2 cut '+str(len(ff[wz])),logger)
-        #wz &= ff['TSNR2_BGS'] > tsnrcut
-        #print('length after tsnrcut '+str(len(ff[wz])))
-    
+        return wz
+
+    # LRG/LGE
+    print('applying extra cut for LRGs')
+    # Custom DELTACHI2 vs z cut from Rongpu
+    if ismock:
+        wz &= ff['Z'] < 1.5
+    elif dchi2 is not None:
+        wz &= ssr_tools.LRG_goodz(ff)
+    common.printlog('length after Rongpu cut '+str(len(ff[wz])),logger)
     return wz
 
 
