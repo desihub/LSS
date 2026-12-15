@@ -4197,13 +4197,10 @@ def add_zfail_weight2full(indir,tp='',tsnrcut=80,readpars=False,hpmapcut='_HPmap
 def mkclusdat_selection_from_full(ff, tp: str, dchi2: float | None, ismock: bool = False, logger=None):
     "Reproduce the selection of good data from the full catalog for clustering catalogs. To be reused in other places."
     import LSS.common_tools as common
-    from LSS import ssr_tools
     tp3 = tp[:3]
     if tp3 == 'QSO':
         #good redshifts are currently just the ones that should have been defined in the QSO file when merged in full
-        wz = ff['Z']*0 == 0
-        wz &= ff['Z'] != 999999
-        wz &= ff['Z'] != 1.e20
+        wz = common.goodz_infull('QSO', ff, zcol='Z') # Z valid, != 999999 and != 1e20
         wz &= ff['ZWARN'] != 999999
         if ismock:
             wz &= ff['TARGETID'] < 419430400000000
@@ -4242,7 +4239,7 @@ def mkclusdat_selection_from_full(ff, tp: str, dchi2: float | None, ismock: bool
     if ismock:
         wz &= ff['Z'] < 1.5
     elif dchi2 is not None:
-        wz &= ssr_tools.LRG_goodz(ff)
+        wz &= common.goodz_infull('LRG', ff, zcol='Z') # ZWARN == 0, DELTACHI2 > 15 and Z < 1.5, same as ssr_tools.LRG_goodz
     common.printlog('length after Rongpu cut '+str(len(ff[wz])),logger)
     return wz
 
