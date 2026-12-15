@@ -357,6 +357,37 @@ def corr_fn(file_type='npy', region='', tracer='ELG', tracer2=None, zmin=0, zmax
     return os.path.join(out_dir, '{}_{}.txt'.format(file_type, root))
 
 
+def parse_zlims(tokens):
+    """
+    Parse redshift-limit tokens into a list of (zmin, zmax) ranges.
+    Plain numbers are edges: each run of consecutive edges becomes adjacent bins.
+    'zmin:zmax' tokens are explicit ranges (may overlap others) and also end the current run of edges.
+    E.g. ['0', '0.1', '0.2', '0.3', '0.1:0.3'] -> [(0, 0.1), (0.1, 0.2), (0.2, 0.3), (0.1, 0.3)].
+    """
+    zlims, edges = [], []
+
+    def flush():
+        if len(edges) == 1:
+            raise ValueError('lone redshift edge {} needs a neighbour (or use zmin:zmax syntax)'.format(edges[0]))
+        zlims.extend(zip(edges[:-1], edges[1:]))
+        edges.clear()
+
+    for token in tokens:
+        if ':' in token:
+            flush()
+            bounds = token.split(':')
+            if len(bounds) != 2:
+                raise ValueError('redshift range {} must be of the form zmin:zmax'.format(token))
+            zmin, zmax = map(float, bounds)
+            if zmin >= zmax:
+                raise ValueError('redshift range {} must have zmin < zmax'.format(token))
+            zlims.append((zmin, zmax))
+        else:
+            edges.append(float(token))
+    flush()
+    return list(dict.fromkeys(zlims))  # drop duplicates, keep order
+
+
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser()
@@ -367,7 +398,7 @@ if __name__ == '__main__':
     parser.add_argument('--verspec', help='version for redshifts', type=str, default='iron')
     parser.add_argument('--version', help='catalog version', type=str, default='test')
     parser.add_argument('--region', help='regions; by default, run on N, S; pass NS to run on concatenated N + S', type=str, nargs='*', choices=['N', 'S', 'NS','NGC','SGC','NGCS','DES','SGCnotDES','ALL'], default=None)
-    parser.add_argument('--zlim', help='z-limits, or options for z-limits, e.g. "highz", "lowz", "fullonly"', type=str, nargs='*', default=None)
+    parser.add_argument('--zlim', help='z-limits: edges (adjacent bins, e.g. 0.4 0.6 0.8) and/or explicit, possibly overlapping, ranges zmin:zmax (e.g. 0.4:0.8); or options for z-limits, e.g. "highz", "lowz", "fullonly"', type=str, nargs='*', default=None)
     parser.add_argument('--maglim', help='absolute r-band magnitude limits', type=str, nargs='*', default=None)
     parser.add_argument('--option', help='place to put extra options for cutting catalogs', default=None)
     parser.add_argument('--corr_type', help='correlation type', type=str, nargs='*', choices=['smu', 'rppi', 'theta'], default=['smu'])
@@ -495,13 +526,15 @@ if __name__ == '__main__':
     option = args.option#None
     if args.zlim is None:
         zlims = io.get_zlims(tracer, tracer2=tracer2)
-    elif not args.zlim[0].replace('.', '').isdigit():
+        zlims = list(zip(zlims[:-1], zlims[1:])) #this doesn't run the whole range
+    elif not args.zlim[0].replace('.', '').replace(':', '').isdigit():
         if option is not None:
             sys.exit('conflicting options, need to fix code if both are needed')
         option = args.zlim[0]
         zlims = io.get_zlims(tracer, tracer2=tracer2, option=option)
+        zlims = list(zip(zlims[:-1], zlims[1:])) #this doesn't run the whole range
     else:
-        zlims = [float(zlim) for zlim in args.zlim]
+        zlims = parse_zlims(args.zlim)
 
 
     if args.maglim is not None:
@@ -517,8 +550,7 @@ if __name__ == '__main__':
         raise ValueError('bin_type must be one of ["log", "lin"] or a path to a file with edges.')
     bintype_str = args.bin_type
 
-    zlims = list(zip(zlims[:-1], zlims[1:])) #this doesn't run the whole range
-    #zlims = list(zip(zlims[:-1], zlims[1:])) + ([(zlims[0], zlims[-1])] if len(zlims) > 2 else []) # len(zlims) == 2 == single redshift range
+    # to also run the whole range, add it explicitly, e.g. --zlim 0.4 0.6 0.8 1.1 0.4:1.1
     
     if os.path.exists(args.bin_type):
         bintype_str = 'custom'
