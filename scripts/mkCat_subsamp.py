@@ -157,7 +157,13 @@ if args.mkfulldat == 'y':
 
     common.printlog('reading full data file '+dirin+args.input_tracer+'_full'+args.use_map_veto+'.dat.fits',logger)
     fulldat = fitsio.read(dirin.replace('global','dvs_ro')+args.input_tracer+'_full'+args.use_map_veto+'.dat.fits')
-    
+    if args.compmd == 'NN' and 'WEIGHTFRACZNN' not in fulldat.dtype.names:
+        # the nearest-neighbor weight must be computed on the parent full catalog: the cuts below (e.g., on absolute magnitude) remove unassigned targets,
+        # so if mkclusdat computed it on the subsample full catalog, the NN upweighting would be lost (WEIGHTFRACZNN would reduce to 1/FRACZ_TILELOCID)
+        common.printlog('WEIGHTFRACZNN not found in the parent full catalog, computing it before applying the subsample cut', logger)
+        from numpy.lib import recfunctions as rfn
+        fulldat = rfn.append_fields(fulldat, 'WEIGHTFRACZNN', common.mk_fracz_pNNweight(fulldat, logger=logger), usemask=False)
+
     def is_float(s):
         "Short check if an object (string) can be converted to a floating-point (real) number"
         try:
