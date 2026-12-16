@@ -1,7 +1,7 @@
 import numpy as np
 from astropy.table import Table, vstack
 import fitsio
-from LSS.common_tools import write_LSS_scratchcp, splitGC, goodz_infull
+from LSS.common_tools import write_LSS_scratchcp, splitGC
 from pycorr import setup_logging
 import logging
 import argparse
