@@ -30,7 +30,7 @@ PYTHONPATH=$LSS/LSS/py:$PYTHONPATH
 #randoms with spec info
 #only should be done for each spec release 
 #~1hr 12 minutes
-#srun -N 1 -C cpu -t 04:00:00 -q interactive python $LSS/LSS/scripts/main/mkCat_main_ran.py --basedir /global/cfs/cdirs/desi/survey/catalogs/ --verspec $verspec --type dark --combwspec y --fullr n --survey $survey --maxr 18 --version $1 --nproc 9
+srun -N 1 -C cpu -t 04:00:00 -q interactive python $LSS/LSS/scripts/main/mkCat_main_ran.py --basedir /global/cfs/cdirs/desi/survey/catalogs/ --verspec $verspec --type dark --combwspec y --fullr n --survey $survey --maxr 18 --version $1 --nproc 9
 
 
 #full randoms for each program (dark,bright,dark1b) run this for new version of LSS catalogs 63 minutes total
