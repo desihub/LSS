@@ -102,6 +102,7 @@ def select_phot(catalog: Table, phot_region: str) -> Table: return catalog[catal
 # preparation for NX computation
 nz_data = {}
 comp_ntile_factors = {}
+nn_weights_full = {} # NN weights computed on whole full catalogs (if the WEIGHTFRACZNN column is missing), keyed by base sample, so that the computation is not repeated for each region
 for (sample, sample_base) in zip(samples, samples_base):
     nz_data[sample] = {}
     comp_ntile_factors[sample] = {}
@@ -122,7 +123,8 @@ for (sample, sample_base) in zip(samples, samples_base):
             if args.compmd == 'altmtl':
                 cols += ['PROB_OBS']
             elif args.compmd == 'NN': # mkclusdat uses WEIGHTFRACZNN as WEIGHT_COMP, computing it from the full catalog if the column is missing
-                if 'WEIGHTFRACZNN' in fitsio.FITS(full_fname)[1].get_colnames():
+                with fitsio.FITS(full_fname) as full_file: has_nn = 'WEIGHTFRACZNN' in full_file[1].get_colnames()
+                if has_nn:
                     cols += ['WEIGHTFRACZNN']
                 else:
                     compute_nn = True
@@ -135,8 +137,10 @@ for (sample, sample_base) in zip(samples, samples_base):
                 cols += ['o2c', 'LOCATION_ASSIGNED']
             base_data = fitsio.read(full_fname, columns=cols)
             if compute_nn:
-                logger.info(f"WEIGHTFRACZNN not found in {full_fname}, computing it as in mkclusdat")
-                weights_nn = mk_fracz_pNNweight(base_data, logger=logger) # on the whole full catalog, before any cuts, as in mkclusdat
+                if sample_base not in nn_weights_full:
+                    logger.info(f"WEIGHTFRACZNN not found in {full_fname}, computing it as in mkclusdat")
+                    nn_weights_full[sample_base] = mk_fracz_pNNweight(base_data, logger=logger) # on the whole full catalog, before any cuts, as in mkclusdat
+                weights_nn = nn_weights_full[sample_base] # the full catalog rows are read in the same order for each region, so the cached weights match
             # select region (NGC/SGC)
             sel = splitGC(base_data)
             if reg == 'SGC': sel = ~sel

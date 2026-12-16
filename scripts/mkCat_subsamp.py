@@ -401,6 +401,7 @@ def get_ntile_info(clus_orig_fname):
         comp_ntl *= fttl # if not using altmtl, also multiply by the mean FRAC_TLOBS_TILES for each NTILE to get the completeness. Both are indexed by NTILE-1
     return comp_ntl, weight_ntl # both are indexed by NTILE-1 as common.addnbar expects
 
+nn_weights_full = {} # NN weights computed on whole full catalogs (if the WEIGHTFRACZNN column is missing), keyed by file name, so that the computation is not repeated for each region
 def get_ntile_info_from_full(full_orig_fname, tp, reg, ismock=False):
     columns = ['RA', 'DEC', 'NTILE']
     if tp[:3] == 'QSO': columns += ['Z', 'ZWARN']
@@ -412,15 +413,18 @@ def get_ntile_info_from_full(full_orig_fname, tp, reg, ismock=False):
     full_orig_fname = full_orig_fname.replace('global','dvs_ro')
     compute_nn = False
     if args.compmd == 'NN': # mkclusdat uses WEIGHTFRACZNN as WEIGHT_COMP, computing it from the full catalog if the column is missing
-        if 'WEIGHTFRACZNN' in fitsio.FITS(full_orig_fname)[1].get_colnames():
+        with fitsio.FITS(full_orig_fname) as full_file: has_nn = 'WEIGHTFRACZNN' in full_file[1].get_colnames()
+        if has_nn:
             columns += ['WEIGHTFRACZNN']
         else:
             compute_nn = True
             columns += ['TILELOCID'] + ['ZWARN'] * ('ZWARN' not in columns)
     ff = fitsio.read(full_orig_fname, columns=columns)
     if compute_nn:
-        common.printlog('WEIGHTFRACZNN not found in '+full_orig_fname+', computing it as in mkclusdat', logger)
-        weights_nn = common.mk_fracz_pNNweight(ff, logger=logger) # on the whole full catalog, before any cuts, as in mkclusdat
+        if full_orig_fname not in nn_weights_full:
+            common.printlog('WEIGHTFRACZNN not found in '+full_orig_fname+', computing it as in mkclusdat', logger)
+            nn_weights_full[full_orig_fname] = common.mk_fracz_pNNweight(ff, logger=logger) # on the whole full catalog, before any cuts, as in mkclusdat
+        weights_nn = nn_weights_full[full_orig_fname] # the full catalog rows are read in the same order for each region, so the cached weights match
     # select region (NGC/SGC)
     sel = common.splitGC(ff)
     if reg == 'SGC': sel = ~sel
