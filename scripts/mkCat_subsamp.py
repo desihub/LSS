@@ -403,19 +403,30 @@ def get_ntile_info_from_full(full_orig_fname, tp, reg, ismock=False):
     if tp[:3] == 'BGS': columns += ['ZWARN', 'DELTACHI2']
     if ismock: columns += ['TARGETID']
     columns += ['FRACZ_TILELOCID', 'FRAC_TLOBS_TILES'] if weightileloc else ['PROB_OBS']
-    if args.compmd == 'NN':
-       columns += ['NEW_WEIGHTFRACZ']
-    ff = fitsio.read(full_orig_fname.replace('global','dvs_ro'), columns=columns)
+    full_orig_fname = full_orig_fname.replace('global','dvs_ro')
+    compute_nn = False
+    if args.compmd == 'NN': # mkclusdat uses WEIGHTFRACZNN as WEIGHT_COMP, computing it from the full catalog if the column is missing
+        if 'WEIGHTFRACZNN' in fitsio.FITS(full_orig_fname)[1].get_colnames():
+            columns += ['WEIGHTFRACZNN']
+        else:
+            compute_nn = True
+            columns += ['TILELOCID'] + ['ZWARN'] * ('ZWARN' not in columns)
+    ff = fitsio.read(full_orig_fname, columns=columns)
+    if compute_nn:
+        common.printlog('WEIGHTFRACZNN not found in '+full_orig_fname+', computing it as in mkclusdat', logger)
+        weights_nn = common.mk_fracz_pNNweight(ff, logger=logger) # on the whole full catalog, before any cuts, as in mkclusdat
     # select region (NGC/SGC)
     sel = common.splitGC(ff)
     if reg == 'SGC': sel = ~sel
     ff = ff[sel]
+    if compute_nn: weights_nn = weights_nn[sel]
     del sel
     wz = ct.mkclusdat_selection_from_full(ff, tp, dchi2=dchi2, ismock=False) # define "good z" cuts from the full catalog to the clustering catalog, based on the tracer type, in accordance with the mkclusdat function
     ff = ff[wz] # apply the "good z" cut to get the same objects as in the clustering catalog
+    if compute_nn: weights_nn = weights_nn[wz]
     del wz
     if args.compmd == 'NN':
-        weights_comp = ff['NEW_WEIGHTFRACZ']
+        weights_comp = weights_nn if compute_nn else ff['WEIGHTFRACZNN']
     elif  weightileloc:
         weights_comp = 1./ff['FRACZ_TILELOCID'] 
     else:

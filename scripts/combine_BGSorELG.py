@@ -1,7 +1,7 @@
 import numpy as np
 from astropy.table import Table, vstack
 import fitsio
-from LSS.common_tools import write_LSS_scratchcp, splitGC
+from LSS.common_tools import write_LSS_scratchcp, splitGC, mk_fracz_pNNweight
 from pycorr import setup_logging
 import logging
 import argparse
@@ -19,7 +19,7 @@ parser.add_argument("--version", help="catalog version for input", default='v2')
 parser.add_argument("--survey", help="e.g., Y1, DA2", default='DA2')
 parser.add_argument("--verspec", help="version for redshifts", default='loa-v1')
 parser.add_argument("--outdir", help="directory for output", default=os.environ['SCRATCH'])
-parser.add_argument("--compmd", choices=['not_altmtl', 'altmtl', 'NN'], help="completeness mode, same meaning as in mkCat_subsamp.py: 'not_altmtl' uses FRACZ_TILELOCID (and FRAC_TLOBS_TILES) for completeness; 'altmtl' (PIP/altmtl) uses PROB_OBS, and the input catalogs are looked up in the PIP subdirectory instead of nonKP; 'NN' uses the nearest-neighbor completeness weight NEW_WEIGHTFRACZ", default='not_altmtl')
+parser.add_argument("--compmd", choices=['not_altmtl', 'altmtl', 'NN'], help="completeness mode, same meaning as in mkCat_subsamp.py: 'not_altmtl' uses FRACZ_TILELOCID (and FRAC_TLOBS_TILES) for completeness; 'altmtl' (PIP/altmtl) uses PROB_OBS, and the input catalogs are looked up in the PIP subdirectory instead of nonKP; 'NN' uses the nearest-neighbor completeness weight WEIGHTFRACZNN", default='not_altmtl')
 parser.add_argument("--tracer", choices=['BGS', 'ELG'], help="which base tracer type is getting combined?", default='BGS')
 parser.add_argument("--data", choices=['y', 'n'], help="write the data catalog?", default='y')
 parser.add_argument("--random_data_ratio", choices=['unity', 'first_original', 'first_subsampled'], help="how to set the random-to-data weight ratio for BRIGHT and FAINT (they must be equal). 'unity' sets the ratio to 1; 'first_original' is closer to the default from LSS catalogs, which takes the first ratio (in this case, BRIGHT) before subsampling; 'first_subsampled' takes the first ratio after subsampling (this keeps the first tracer random weights untouched after subsampling, whereas the previous option upscales them). the original choice was 'unity', but it turned out to cause issues with thecov analytical covariances", default='first_original')
@@ -116,33 +116,44 @@ for (sample, sample_base) in zip(samples, samples_base):
             comp_ntl = np.bincount(base_data['NTILE']-1) / np.bincount(base_data['NTILE']-1, weights=base_data['WEIGHT_COMP']) # inverse of the mean completeness weight in data for each NTILE value (note that it is shifted down by 1)
         else: # use the full catalog to get the NTILE info (particularly for DR3), need extra steps for compatibility with the clustering catalog
             cols = ['RA', 'DEC', 'NTILE', 'ZWARN', 'DELTACHI2']
+            full_fname = input_dir_main_full + f'{args.tracer}_{sample_base}_full_HPmapcut.dat.fits'
             # columns needed to reconstruct WEIGHT_COMP depend on the completeness mode, see below
+            compute_nn = False
             if args.compmd == 'altmtl':
                 cols += ['PROB_OBS']
-            elif args.compmd == 'NN':
-                cols += ['NEW_WEIGHTFRACZ']
+            elif args.compmd == 'NN': # mkclusdat uses WEIGHTFRACZNN as WEIGHT_COMP, computing it from the full catalog if the column is missing
+                if 'WEIGHTFRACZNN' in fitsio.FITS(full_fname)[1].get_colnames():
+                    cols += ['WEIGHTFRACZNN']
+                else:
+                    compute_nn = True
+                    cols += ['TILELOCID', 'FRACZ_TILELOCID']
             else:
                 cols += ['FRACZ_TILELOCID']
             if use_fttl:
                 cols.append('FRAC_TLOBS_TILES')
             if args.tracer == 'ELG':
                 cols += ['o2c', 'LOCATION_ASSIGNED']
-            base_data = fitsio.read(input_dir_main_full + f'{args.tracer}_{sample_base}_full_HPmapcut.dat.fits', columns=cols)
+            base_data = fitsio.read(full_fname, columns=cols)
+            if compute_nn:
+                logger.info(f"WEIGHTFRACZNN not found in {full_fname}, computing it as in mkclusdat")
+                weights_nn = mk_fracz_pNNweight(base_data, logger=logger) # on the whole full catalog, before any cuts, as in mkclusdat
             # select region (NGC/SGC)
             sel = splitGC(base_data)
             if reg == 'SGC': sel = ~sel
             base_data = base_data[sel]
+            if compute_nn: weights_nn = weights_nn[sel]
             del sel
             from LSS.main import cattools as ct
             wz = ct.mkclusdat_selection_from_full_BGSorELG(base_data, args.tracer) # define "good z" cuts from the full catalog to the clustering catalog in accordance with the mkclusdat function
             base_data = base_data[wz] # apply the "good z" cut to get the same objects as in the clustering catalog
+            if compute_nn: weights_nn = weights_nn[wz]
             del wz
             # now should match the clustering catalog
             # reconstruct WEIGHT_COMP as done in mkclusdat, depending on the completeness mode
             if args.compmd == 'altmtl':
                 weights_comp = 129 / (1 + 128 * base_data['PROB_OBS'])
             elif args.compmd == 'NN':
-                weights_comp = base_data['NEW_WEIGHTFRACZ']
+                weights_comp = weights_nn if compute_nn else base_data['WEIGHTFRACZNN']
             else:
                 weights_comp = 1 / base_data['FRACZ_TILELOCID']
             comp_ntl = np.bincount(base_data['NTILE']-1) / np.bincount(base_data['NTILE']-1, weights=weights_comp) # inverse of the mean completeness weight in data for each NTILE value (note that it is shifted down by 1)
