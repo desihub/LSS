@@ -411,10 +411,12 @@ def get_ntile_info_from_full(full_orig_fname, tp, reg, ismock=False):
     if ismock: columns += ['TARGETID']
     columns += ['FRACZ_TILELOCID', 'FRAC_TLOBS_TILES'] if weightileloc else ['PROB_OBS']
     full_orig_fname = full_orig_fname.replace('global','dvs_ro')
+    with fitsio.FITS(full_orig_fname) as full_file: full_colnames = full_file[1].get_colnames()
+    zcol = 'Z' if 'Z' in full_colnames else 'Z_not4clus' # as in mkclusdat, which renames Z_not4clus to Z if there is no Z column
+    if zcol not in columns: columns.append(zcol)
     compute_nn = False
     if args.compmd == 'NN': # mkclusdat uses WEIGHTFRACZNN as WEIGHT_COMP, computing it from the full catalog if the column is missing
-        with fitsio.FITS(full_orig_fname) as full_file: has_nn = 'WEIGHTFRACZNN' in full_file[1].get_colnames()
-        if has_nn:
+        if 'WEIGHTFRACZNN' in full_colnames:
             columns += ['WEIGHTFRACZNN']
         else:
             compute_nn = True
@@ -432,7 +434,12 @@ def get_ntile_info_from_full(full_orig_fname, tp, reg, ismock=False):
     if compute_nn: weights_nn = weights_nn[sel]
     del sel
     wz = ct.mkclusdat_selection_from_full(ff, tp, dchi2=dchi2, ismock=False) # define "good z" cuts from the full catalog to the clustering catalog, based on the tracer type, in accordance with the mkclusdat function
-    ff = ff[wz] # apply the "good z" cut to get the same objects as in the clustering catalog
+    # the uncut clustering catalog is made by mkCat_main.py with its default --relax_zbounds y (these bounds can differ from zmin/zmax used for the subsample in this script)
+    base_zbounds = main(tp, args.verspec, survey=args.survey, relax_zbounds='y')
+    wz &= (ff[zcol] > base_zbounds.zmin) & (ff[zcol] < base_zbounds.zmax) # redshift range cut, as in mkclusdat
+    common.printlog(f'cutting {tp} full catalog to the base clustering catalog redshift range {base_zbounds.zmin} < {zcol} < {base_zbounds.zmax}', logger)
+    del base_zbounds
+    ff = ff[wz] # apply the "good z" and redshift range cuts to get the same objects as in the clustering catalog
     if compute_nn: weights_nn = weights_nn[wz]
     del wz
     if args.compmd == 'NN':

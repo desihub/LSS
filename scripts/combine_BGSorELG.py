@@ -118,13 +118,15 @@ for (sample, sample_base) in zip(samples, samples_base):
         else: # use the full catalog to get the NTILE info (particularly for DR3), need extra steps for compatibility with the clustering catalog
             cols = ['RA', 'DEC', 'NTILE', 'ZWARN', 'DELTACHI2']
             full_fname = input_dir_main_full + f'{args.tracer}_{sample_base}_full_HPmapcut.dat.fits'
+            with fitsio.FITS(full_fname) as full_file: full_colnames = full_file[1].get_colnames()
+            zcol = 'Z' if 'Z' in full_colnames else 'Z_not4clus' # as in mkclusdat, which renames Z_not4clus to Z if there is no Z column
+            cols.append(zcol)
             # columns needed to reconstruct WEIGHT_COMP depend on the completeness mode, see below
             compute_nn = False
             if args.compmd == 'altmtl':
                 cols += ['PROB_OBS']
             elif args.compmd == 'NN': # mkclusdat uses WEIGHTFRACZNN as WEIGHT_COMP, computing it from the full catalog if the column is missing
-                with fitsio.FITS(full_fname) as full_file: has_nn = 'WEIGHTFRACZNN' in full_file[1].get_colnames()
-                if has_nn:
+                if 'WEIGHTFRACZNN' in full_colnames:
                     cols += ['WEIGHTFRACZNN']
                 else:
                     compute_nn = True
@@ -149,7 +151,13 @@ for (sample, sample_base) in zip(samples, samples_base):
             del sel
             from LSS.main import cattools as ct
             wz = ct.mkclusdat_selection_from_full_BGSorELG(base_data, args.tracer) # define "good z" cuts from the full catalog to the clustering catalog in accordance with the mkclusdat function
-            base_data = base_data[wz] # apply the "good z" cut to get the same objects as in the clustering catalog
+            # redshift range cut, as in mkclusdat; the base clustering catalog is made by mkCat_main.py with its default --relax_zbounds y
+            from LSS.globals import main
+            base_zbounds = main(f'{args.tracer}_{sample_base}', args.verspec, survey=args.survey, relax_zbounds='y')
+            logger.info(f"Cutting {args.tracer}_{sample_base} full catalog to the base clustering catalog redshift range {base_zbounds.zmin} < {zcol} < {base_zbounds.zmax}")
+            wz &= (base_data[zcol] > base_zbounds.zmin) & (base_data[zcol] < base_zbounds.zmax)
+            del base_zbounds
+            base_data = base_data[wz] # apply the "good z" and redshift range cuts to get the same objects as in the clustering catalog
             if compute_nn: weights_nn = weights_nn[wz]
             del wz
             # now should match the clustering catalog
