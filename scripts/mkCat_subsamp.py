@@ -294,6 +294,8 @@ if args.compmd == 'altmtl':
 redo_fracz=False
 NN = False
 nzcompmd = 'ran'
+if args.compmd == 'altmtl':
+    nzcompmd = 'altmtl' # as in mkCat_main.py: PROB_OBS already accounts for FRAC_TLOBS_TILES, so it should not enter random weights, n(z) area or NX
 if args.compmd == 'NN':
     redo_fracz=True
     NN = True
@@ -309,9 +311,6 @@ if mkclusdat:
     ct.mkclusdat(args.outdir+'/'+tracer_out,redo_fracz=redo_fracz,NN=NN,weighttileloc=weightileloc,tp=tracer_out,dchi2=dchi2,zmin=zmin,zmax=zmax,use_map_veto=args.use_map_veto,logger=logger)
 
 #make clustering catalogs for randoms
-#nzcompmd = 'ran'
-#if args.compmd == 'altmtl':
-#    nzcompmd = args.compmd
 rcols=['Z','WEIGHT','WEIGHT_SYS','WEIGHT_COMP','WEIGHT_ZFAIL','TARGETID_DATA'] #columns to make sure are in the randoms
 inds = np.arange(rm,rx)
 if mkclusran:
