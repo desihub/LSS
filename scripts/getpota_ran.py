@@ -4,6 +4,7 @@ Find all potential assignments (and collisions) for DA2 randoms
 
 import numpy as np
 import os
+from functools import partial
 from astropy.table import Table, join
 import argparse
 from fiberassign.hardware import load_hardware
@@ -41,10 +42,9 @@ margins = dict(pos=0.05,
     # getfatiles()
     # return
 log = Logger.get()
-rann = 0
 n = 0
 #for tile in t['TILEID']:    
-def getcoll(ind):
+def getcoll(ind, rann):
 
     #tile = 1230
     tile = tiletab[ind]['TILEID']
@@ -73,7 +73,7 @@ def getcoll(ind):
     t.write(os.environ['SCRATCH']+'/rantiles/'+str(tile)+'-'+str(rann)+'-tiles.fits', overwrite=True)
 
     tiles = load_tiles(
-        tiles_file=os.environ['SCRATCH']+'/rantiles/'+str(tile)+'-'+str(rann)+'-tiles.fits',obsha=obsha,obstheta=obstheta,
+        tiles_file=os.environ['SCRATCH']+'/rantiles/'+str(tile)+'-'+str(rann)+'-tiles.fits',obsha=obsha,obstheta=obstheta,obstime=fbah['FA_PLAN'],
         select=[tile])
 
     tids = tiles.id
@@ -158,7 +158,7 @@ if __name__ == '__main__':
 
     for rann in range(int(args.minr),int(args.maxr)):
         with Pool(processes=128) as pool:
-            res = pool.map(getcoll, inds)
+            res = pool.map(partial(getcoll, rann=rann), inds)
         colltot = np.concatenate(res)
         print(len(colltot),np.sum(colltot['COLLISION']))
         outdir = outroot+args.survey+'/LSS/random'+str(rann)

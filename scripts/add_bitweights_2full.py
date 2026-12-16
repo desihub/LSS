@@ -71,7 +71,7 @@ for tp in tpl:
                 common.printlog('PROB_OBS is in original and replace is set to n, so just moving to next file',logger)
         if dojoin == 'y':
             li = len(infl)
-            infl = join(infl,bitf,keys=['TARGETID'],join_type='left')
+            infl = join(infl,bitf,keys=['TARGETID'])#,join_type='left')
             lij = len(infl)
             if li == lij:
                 common.write_LSS_scratchcp(infl,inflnm,logger=logger)
