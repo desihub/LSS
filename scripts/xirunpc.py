@@ -403,7 +403,10 @@ if __name__ == '__main__':
     parser.add_argument('--verspec', help='version for redshifts', type=str, default='iron')
     parser.add_argument('--version', help='catalog version', type=str, default='test')
     parser.add_argument('--region', help='regions; by default, run on N, S; pass NS to run on concatenated N + S', type=str, nargs='*', choices=['N', 'S', 'NS','NGC','SGC','NGCS','DES','SGCnotDES','ALL'], default=None)
-    parser.add_argument('--zlim', help='z-limits: edges (adjacent bins, e.g. 0.4 0.6 0.8) and/or explicit, possibly overlapping, ranges zmin:zmax (e.g. 0.4:0.8); or options for z-limits, e.g. "highz", "lowz", "fullonly"', type=str, nargs='*', default=None)
+    parser.add_argument('--zlim', help='redshift ranges to run, any mix of: increasing edges, run as adjacent bins (0.4 0.6 0.8 -> 0.4-0.6, 0.6-0.8); '
+                        'explicit ranges zmin:zmax, which may overlap others (0.4:0.8). An edge not above the previous one, or a zmin:zmax token, starts a new run of edges, '
+                        'so 0.4 0.6 0.8 0.4 0.8 and 0.4 0.6 0.8 0.4:0.8 both run 0.4-0.6, 0.6-0.8, 0.4-0.8. '
+                        'Alternatively, a single named option for the tracer defaults, e.g. "highz", "lowz", "fullonly". Default: tracer-specific adjacent bins', type=str, nargs='*', default=None)
     parser.add_argument('--maglim', help='absolute r-band magnitude limits', type=str, nargs='*', default=None)
     parser.add_argument('--option', help='place to put extra options for cutting catalogs', default=None)
     parser.add_argument('--corr_type', help='correlation type', type=str, nargs='*', choices=['smu', 'rppi', 'theta'], default=['smu'])
