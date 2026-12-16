@@ -72,11 +72,24 @@ def read_catalog(sample: str, reg: str, iran: int | None = None) -> Table:
     return Table(fitsio.read(path))
 
 
+def vstack_exact(tables: list[Table], what: str) -> Table:
+    """
+    Stack tables that must have identical columns.
+    The default astropy vstack (outer join) would silently produce masked columns if, e.g., only one sample has BITWEIGHTS/PROB_OBS.
+    """
+    colnames = [set(table.colnames) for table in tables]
+    if any(these_colnames != colnames[0] for these_colnames in colnames[1:]):
+        all_colnames = set.union(*colnames)
+        missing = [sorted(all_colnames - these_colnames) for these_colnames in colnames]
+        raise ValueError(f"Column mismatch when stacking {what}; columns missing from each table: {missing}")
+    return vstack(tables, join_type='exact')
+
+
 def combine_regions(reg_cat_dict: dict[str, Table]) -> Table:
     """Combine the NGC and SGC catalogs for a given sample. Add a column to indicate the region."""
     for region, cat in reg_cat_dict.items():
         cat['REGION'] = region
-    return vstack(list(reg_cat_dict.values())) # doesn't work without the list() wrapper for some reason
+    return vstack_exact(list(reg_cat_dict.values()), what=f"regions {list(reg_cat_dict.keys())}")
 
 
 def get_total_weights(catalog: Table) -> np.typing.NDArray[np.float64]: return catalog['WEIGHT'] * catalog['WEIGHT_FKP']
@@ -185,7 +198,7 @@ os.makedirs(output_dir, exist_ok=True) # make sure the output directory exists
 if args.data == 'y':
     for reg in regions:
         logger.info(f"Combining {samples} data for region {reg}")
-        this_data_comb = vstack([data[sample][reg] for sample in samples])
+        this_data_comb = vstack_exact([data[sample][reg] for sample in samples], what=f"{samples} data for region {reg}")
         path = os.path.join(output_dir, f'{args.tracer}_{sample_comb}_{reg}_clustering.dat.fits')
         logger.info(f"Writing {sample_comb} data for region {reg} to {path}")
         write_LSS_scratchcp(this_data_comb, path, logger=logger)
@@ -244,11 +257,11 @@ def process_random(iran: int):
         logger.info(f"Reweighting in photometric region {phot_region} for random number {iran}. Original random-to-data weight ratios are {random_to_data_ratios_orig}, after subsampling they are {random_to_data_ratios}; target random-to-data weight ratio is {target_ratio}")
         for i in range(len(samples)): randoms_in_region[i]['WEIGHT'] *= target_ratio / random_to_data_ratios[i] # make random-to-data ratio target_ratio for BRIGHT and FAINT parts in each region
         logger.info(f"Stacking in photometric region {phot_region} for random number {iran}")
-        random_comb.append(vstack(randoms_in_region))
+        random_comb.append(vstack_exact(randoms_in_region, what=f"{samples} randoms in photometric region {phot_region} for random number {iran}"))
         logger.info(f"Finished with photometric region {phot_region} for random number {iran}")
     del randoms_in_region, all_random_indices, n_random_split, random_indices # free memory
     logger.info(f"Stacking photometric regions {phot_regions} for random number {iran}")
-    random_comb = vstack(random_comb)
+    random_comb = vstack_exact(random_comb, what=f"photometric regions {phot_regions} for random number {iran}")
 
     # should balance weights for z<0.5 only?
     # ok/good to manage imaging systematics separately
