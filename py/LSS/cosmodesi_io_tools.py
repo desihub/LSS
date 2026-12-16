@@ -558,7 +558,7 @@ def read_clustering_positions_weights(distance, zlim =(0., np.inf), maglim=None,
 
 def get_full_positions_weights(catalog, name='data', weight_type='default', fibered=False, region='', return_mask=False, weight_attrs=None):
     
-    from pycorr.twopoint_counter import get_inverse_probability_weight
+    # from pycorr.twopoint_counter import get_inverse_probability_weight
     if weight_attrs is None: weight_attrs = {}
     mask = np.ones(len(catalog), dtype='?')
     #if region in ['DS', 'DN']:
