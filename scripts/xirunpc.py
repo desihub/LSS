@@ -402,7 +402,7 @@ if __name__ == '__main__':
     parser.add_argument('--survey', help='e.g., SV3, DA02, etc.', type=str, default='Y1')
     parser.add_argument('--verspec', help='version for redshifts', type=str, default='iron')
     parser.add_argument('--version', help='catalog version', type=str, default='test')
-    parser.add_argument('--region', help='regions; by default, run on N, S; pass NS to run on concatenated N + S', type=str, nargs='*', choices=['N', 'S', 'NS','NGC','SGC','NGCS','DES','SGCnotDES','ALL'], default=None)
+    parser.add_argument('--region', help='regions; by default, run on NGC, SGC; N and NGCS select PHOTSYS N and S from the NGC catalogs', type=str, nargs='*', choices=['N', 'S', 'NS', 'NGC', 'SGC', 'NGCS', 'DES', 'SGCnotDES', 'ALL'], default=None)
     parser.add_argument('--zlim', help='redshift ranges to run, any mix of: increasing edges, run as adjacent bins (0.4 0.6 0.8 -> 0.4-0.6, 0.6-0.8); '
                         'explicit ranges zmin:zmax, which may overlap others (0.4:0.8). An edge not above the previous one, or a zmin:zmax token, starts a new run of edges, '
                         'so 0.4 0.6 0.8 0.4 0.8 and 0.4 0.6 0.8 0.4:0.8 both run 0.4-0.6, 0.6-0.8, 0.4-0.8. '
