@@ -9,7 +9,7 @@ module load LSS/main
 #export LSSCODE=$HOME ; do this before script, e.g., export LSSCODE=$HOME/LSScode for desica
 #PYTHONPATH=$PYTHONPATH:$LSSCODE/LSS/py
 source /global/common/software/desi/users/adematti/cosmodesi_environment.sh main
-verspec=nevis-v2test
+verspec=nevis-v2
 survey=DA3
 export LSSCODE=$HOME/LSScode/LSS/ #necessary for sysnet code at present
 version=$1
