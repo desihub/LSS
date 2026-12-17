@@ -168,13 +168,14 @@ if args.ext == 'h5':
 
 
 def read_file(fn, columns=None):
+    fn = fn.replace('global', 'dvs_ro')
+    common.printlog('reading '+fn, logger)
     if '.fits' in fn:
-        data = Table(fitsio.read(fn.replace('global', 'dvs_ro')))
+        data = Table(fitsio.read(fn))
         if columns is not None:
             data.keep_columns(columns)
     if '.h5' in fn:
-        data = common.read_hdf5_blosc(fn.replace(
-            'global', 'dvs_ro'), columns=columns)
+        data = common.read_hdf5_blosc(fn, columns=columns)
     return data
 
 
