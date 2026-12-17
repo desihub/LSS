@@ -4144,21 +4144,25 @@ def add_zfail_weight2full(indir,tp='',tsnrcut=80,readpars=False,hpmapcut='_HPmap
         ffc = claudet.as_table(ffc)
         ff = claudet.as_table(ff)
         ffc = claudet.join_left(ffc,ff,'TARGETID')
-
         common.write_LSS_scratchcp(ffc,indir+tp+'_full.dat.fits',logger=logger)#,comments='added ZFAIL weight')
+        del ffc
         fname_mapveto = indir+tp+'_full_HPmapcut.dat.fits'
         if os.path.isfile(fname_mapveto):
             ff.keep_columns(['TARGETID','WEIGHT_ZFAIL','mod_success_rate'])
+            common.printlog('about to read '+fname_mapveto)
             ffc = Table.read(fname_mapveto)
+            common.printlog('read '+fname_mapveto)
             cols = list(ffc.dtype.names)
             if 'WEIGHT_ZFAIL' in cols:
                 ffc.remove_columns(['WEIGHT_ZFAIL'])
             if 'mod_success_rate' in cols:
                 ffc.remove_columns(['mod_success_rate'])
+            
             ffc = claudet.as_table(ffc)
             ff = claudet.as_table(ff)
+            common.printlog('about to join zfail info to '+fname_mapveto)
             ffc = claudet.join_left(ffc,ff,'TARGETID')
-            
+            common.printlog('joined zfail info to '+fname_mapveto)
             #ffc = join(ffc,ff,keys=['TARGETID'],join_type='left')
             common.write_LSS_scratchcp(ffc,fname_mapveto,logger=logger)#,comments='added ZFAIL weight')
     
