@@ -393,6 +393,26 @@ def parse_zlims(tokens):
     return list(dict.fromkeys(zlims))  # drop duplicates, keep order
 
 
+def resolve_zlims(zlim, tracer, tracer2=None, option=None):
+    """
+    Turn the --zlim argument into a list of (zmin, zmax) ranges, and the (possibly updated) option.
+    None -> tracer defaults; a named first token (e.g. "highz") -> tracer defaults for that option;
+    otherwise numbers/ranges parsed by parse_zlims.
+    """
+    if zlim is None:
+        zlims = io.get_zlims(tracer, tracer2=tracer2)
+        zlims = list(zip(zlims[:-1], zlims[1:])) #this doesn't run the whole range
+    elif not zlim[0].replace('.', '').replace(':', '').isdigit():
+        if option is not None:
+            sys.exit('conflicting options, need to fix code if both are needed')
+        option = zlim[0]
+        zlims = io.get_zlims(tracer, tracer2=tracer2, option=option)
+        zlims = list(zip(zlims[:-1], zlims[1:])) #this doesn't run the whole range
+    else:
+        zlims = parse_zlims(zlim)
+    return zlims, option
+
+
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser()
@@ -531,18 +551,7 @@ if __name__ == '__main__':
     if regions is None:
         regions = io.get_regions(args.survey, rec=bool(args.rec_type))
 
-    option = args.option#None
-    if args.zlim is None:
-        zlims = io.get_zlims(tracer, tracer2=tracer2)
-        zlims = list(zip(zlims[:-1], zlims[1:])) #this doesn't run the whole range
-    elif not args.zlim[0].replace('.', '').replace(':', '').isdigit():
-        if option is not None:
-            sys.exit('conflicting options, need to fix code if both are needed')
-        option = args.zlim[0]
-        zlims = io.get_zlims(tracer, tracer2=tracer2, option=option)
-        zlims = list(zip(zlims[:-1], zlims[1:])) #this doesn't run the whole range
-    else:
-        zlims = parse_zlims(args.zlim)
+    zlims, option = resolve_zlims(args.zlim, tracer, tracer2=tracer2, option=args.option)
 
 
     if args.maglim is not None:
