@@ -58,7 +58,9 @@ def old_resolve_zlims(zlim, tracer, tracer2=None, option=None):
 
 
 TRACERS = ['LRG', 'ELG', 'ELG_LOPnotqso', 'QSO', 'BGS_BRIGHT-21.5']
-NAMED_OPTIONS = ['highz', 'lowz', 'fullonly', 'safez', 'smallshells', 'extended']
+NAMED_OPTIONS = ['highz', 'lowz', 'fullonly', 'safez', 'smallshells', 'extended',
+                 # combined / catalog options passed via --zlim in the repo's scripts or read by cosmodesi_io_tools
+                 'extended_elgzmask', 'smallshells_elgzmask', 'noNorth', 'elgzcatas', 'ntile=3', 'ntile>2']
 
 
 # ---------------------------------------------------------------- backwards compatibility
@@ -112,10 +114,9 @@ def test_random_increasing_edges_match_old(seed):
     assert resolve_zlims(zlim, 'LRG') == old_resolve_zlims(zlim, 'LRG')
 
 
-@pytest.mark.parametrize('token', ['1e-3', '-0.1'])
-def test_non_plain_numbers_still_treated_as_named_option_like_old(token):
-    # unchanged quirk: tokens failing the isdigit check are passed to get_zlims as an option
-    assert resolve_zlims([token], 'LRG') == old_resolve_zlims([token], 'LRG')
+def test_number_without_dot_or_colon_still_treated_as_named_option_like_old():
+    # unchanged quirk: a non-integer token without dots or colons is passed to get_zlims as an option
+    assert resolve_zlims(['1e-3'], 'LRG') == old_resolve_zlims(['1e-3'], 'LRG')
 
 
 # ---------------------------------------------------------------- intentional changes from old behaviour
@@ -130,6 +131,14 @@ def test_decreasing_edges_now_start_new_runs():
     # used to produce backwards bins such as (0.8, 0.4)
     assert old_resolve_zlims(['0.4', '0.8', '0.4', '0.6'], 'LRG')[0] == [(0.4, 0.8), (0.8, 0.4), (0.4, 0.6)]
     assert resolve_zlims(['0.4', '0.8', '0.4', '0.6'], 'LRG')[0] == [(0.4, 0.8), (0.4, 0.6)]
+
+
+@pytest.mark.parametrize('zlim', [['-0.1'], ['0.4:abc'], ['0.4abc'], ['0.4;0.6'], ['0.4,0.6']])
+def test_first_token_with_dot_or_colon_no_longer_treated_as_named_option(zlim):
+    # used to silently become an option and run the tracer's default bins
+    assert old_resolve_zlims(zlim, 'LRG') == (old_resolve_zlims(None, 'LRG')[0], zlim[0])
+    with pytest.raises(ValueError):
+        resolve_zlims(zlim, 'LRG')
 
 
 def test_repeated_edge_no_longer_gives_empty_bin():
@@ -180,7 +189,7 @@ def test_invalid_input_errors(zlim, match):
         resolve_zlims(zlim, 'LRG')
 
 
-@pytest.mark.parametrize('zlim', [['0.4:abc'], ['0.4', 'abc']])
-def test_non_numbers_after_first_token_error(zlim):
+@pytest.mark.parametrize('zlim', [['0.4:abc'], ['0.4', 'abc'], ['0.4', '0.6:abc'], ['1', 'highz']])
+def test_non_numbers_error(zlim):
     with pytest.raises(ValueError):
         resolve_zlims(zlim, 'LRG')

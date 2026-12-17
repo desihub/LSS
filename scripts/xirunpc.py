@@ -396,13 +396,13 @@ def parse_zlims(tokens):
 def resolve_zlims(zlim, tracer, tracer2=None, option=None):
     """
     Turn the --zlim argument into a list of (zmin, zmax) ranges, and the (possibly updated) option.
-    None -> tracer defaults; a named first token (e.g. "highz") -> tracer defaults for that option;
-    otherwise numbers/ranges parsed by parse_zlims.
+    None -> tracer defaults; a named first token (e.g. "highz"; no dots or colons, not a plain integer)
+    -> tracer defaults for that option; otherwise numbers/ranges parsed by parse_zlims.
     """
     if zlim is None:
         zlims = io.get_zlims(tracer, tracer2=tracer2)
         zlims = list(zip(zlims[:-1], zlims[1:])) #this doesn't run the whole range
-    elif not zlim[0].replace('.', '').replace(':', '').isdigit():
+    elif not ('.' in zlim[0] or ':' in zlim[0] or zlim[0].isdigit()):  # named options have no dots or colons and are not plain integers
         if option is not None:
             sys.exit('conflicting options, need to fix code if both are needed')
         option = zlim[0]
