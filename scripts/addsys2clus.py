@@ -290,13 +290,13 @@ if args.doimlin == 'y' or args.prep4sysnet == 'y' or args.addsysnet == 'y':
     # np.concatenate([data_sgc, data_ngc])
     data_catalogs = vstack([data_sgc, data_ngc])
     # common.printlog(str(np.unique(data_catalogs['PHOTSYS'],return_counts=True)),logger)
-    common.printlog(f"data catalog shape: {data_catalogs.shape}", logger)
+    common.printlog(f"data catalog shape: {len(data_catalogs)}", logger)
     # randoms_catalogs = np.concatenate(
     randoms_catalogs = vstack(
         [read_file(fname) for fname in randoms_fnames_in]
     )
     # common.printlog(str(np.unique(randoms_catalogs['PHOTSYS'],return_counts=True)),logger)
-    common.printlog(f"randoms catalog shape: {randoms_catalogs.shape}", logger)
+    common.printlog(f"randoms catalog shape: {len(randoms_catalogs)}", logger)
 if args.doimlin == 'y':
     # perform regression
     weights = produce_imweights(
