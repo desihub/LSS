@@ -1,4 +1,8 @@
-#standard python
+# standard python
+from LSS.globals import main
+import LSS.claude_tools as claudet
+import LSS.common_tools as common
+import LSS.main.cattools as ct
 import sys
 import os
 import shutil
@@ -9,7 +13,7 @@ import numpy as np
 import fitsio
 import glob
 import argparse
-from astropy.table import Table,join,unique,vstack
+from astropy.table import Table, join, unique, vstack
 from matplotlib import pyplot as plt
 
 import logging
@@ -22,7 +26,8 @@ ch = logging.StreamHandler()
 ch.setLevel(logging.INFO)
 
 # create formatter
-formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+formatter = logging.Formatter(
+    '%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
 # add formatter to ch
 ch.setFormatter(formatter)
@@ -31,68 +36,85 @@ ch.setFormatter(formatter)
 logger.addHandler(ch)
 
 
-#logger = logging.getLogger('mkCat')
-#logger.setLevel(level=logging.INFO)
+# logger = logging.getLogger('mkCat')
+# logger.setLevel(level=logging.INFO)
 
-#from desihub
-#from desitarget import targetmask
-#from regressis, must be installed
-#from regressis import DR9Footprint
-#sys.path.append('../py') #this requires running from LSS/bin, *something* must allow linking without this but is not present in code yet
+# from desihub
+# from desitarget import targetmask
+# from regressis, must be installed
+# from regressis import DR9Footprint
+# sys.path.append('../py') #this requires running from LSS/bin, *something* must allow linking without this but is not present in code yet
 
-#from this package
-#try:
-import LSS.main.cattools as ct
-import LSS.common_tools as common
-import LSS.claude_tools as claudet
+# from this package
+# try:
 
-from LSS.globals import main
-#except:
+# except:
 #    print('import of LSS.mkCat_singletile.cattools failed')
-#    print('are you in LSS/bin?, if not, that is probably why the import failed')   
+#    print('are you in LSS/bin?, if not, that is probably why the import failed')
 
 if os.environ['NERSC_HOST'] == 'cori':
     scratch = 'CSCRATCH'
 elif os.environ['NERSC_HOST'] == 'perlmutter':
     scratch = 'PSCRATCH'
 else:
-    print('NERSC_HOST is not cori or permutter but is '+os.environ['NERSC_HOST'])
-    sys.exit('NERSC_HOST not known (code only works on NERSC), not proceeding') 
+    print('NERSC_HOST is not cori or permutter but is ' +
+          os.environ['NERSC_HOST'])
+    sys.exit('NERSC_HOST not known (code only works on NERSC), not proceeding')
 
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--type", help="tracer type to be selected")
-parser.add_argument("--basedir", help="base directory for output, default is SCRATCH",default=os.environ[scratch])
-parser.add_argument("--version", help="catalog version; use 'test' unless you know what you are doing!",default='test')
-parser.add_argument("--survey", help="e.g., main (for all), DA02, any future DA",default='main')
-parser.add_argument("--verspec",help="version for redshifts",default='loa-v1')
-parser.add_argument("--ext",help="h5 or fits",default='fits')
+parser.add_argument(
+    "--basedir", help="base directory for output, default is SCRATCH", default=os.environ[scratch])
+parser.add_argument(
+    "--version", help="catalog version; use 'test' unless you know what you are doing!", default='test')
+parser.add_argument(
+    "--survey", help="e.g., main (for all), DA02, any future DA", default='main')
+parser.add_argument(
+    "--verspec", help="version for redshifts", default='loa-v1')
+parser.add_argument("--ext", help="h5 or fits", default='fits')
 
-parser.add_argument("--extra_clus_dir", help="an optional extra layer of directory structure for clustering catalog",default='')
+parser.add_argument("--extra_clus_dir",
+                    help="an optional extra layer of directory structure for clustering catalog", default='')
 
-parser.add_argument("--zcmb", help="whether or not to correct redshifts based on cmb dipole",default='n')
-parser.add_argument("--relax_zbounds", help="whether or not to use less restricted redshift bounds",default='y')
-parser.add_argument("--minr", help="minimum number for random files",default=0,type=int)
-parser.add_argument("--maxr", help="maximum for random files, 18 are available (use parallel script for all)",default=18,type=int) 
+parser.add_argument(
+    "--zcmb", help="whether or not to correct redshifts based on cmb dipole", default='n')
+parser.add_argument(
+    "--relax_zbounds", help="whether or not to use less restricted redshift bounds", default='y')
+parser.add_argument(
+    "--minr", help="minimum number for random files", default=0, type=int)
+parser.add_argument(
+    "--maxr", help="maximum for random files, 18 are available (use parallel script for all)", default=18, type=int)
 
-parser.add_argument("--prep4sysnet",help="prepare data to get sysnet weights for imaging systematics?",default='n')
-parser.add_argument("--compwtmd",help="weight mode to prepare data to get sysnet weights for imaging systematics?",default='fracz')
-parser.add_argument("--addsysnet",help="add sysnet weights for imaging systematics to clustering files?",default='n')
-parser.add_argument("--imsys_zbin",help="if y, do imaging systematic regressions in z bins; choose fine for dz = 0.1",default='y')
+parser.add_argument(
+    "--prep4sysnet", help="prepare data to get sysnet weights for imaging systematics?", default='n')
+parser.add_argument(
+    "--compwtmd", help="weight mode to prepare data to get sysnet weights for imaging systematics?", default='fracz')
+parser.add_argument(
+    "--addsysnet", help="add sysnet weights for imaging systematics to clustering files?", default='n')
+parser.add_argument(
+    "--imsys_zbin", help="if y, do imaging systematic regressions in z bins; choose fine for dz = 0.1", default='y')
 
-parser.add_argument("--doimlin",help="add weights for imaging systematics using eboss method?",default='n')
-#parser.add_argument("--imsys_clus_fb",help="perform linear weight fits in fine redshift bins",default='n')
-parser.add_argument("--replace_syscol", help="Replace any existing WEIGHT_SYS with new weights", action='store_true')
-parser.add_argument("--splitDES", help="whether to split into SnotDES, DES, N instead of just N/S", action='store_true')
-parser.add_argument("--imsys_colname_out",help="name of the output column for the linear imaging weights",default='WEIGHT_IMLIN')
-parser.add_argument("--nran4imsys",help="number of random files to using for linear regression",default=10,type=int)
+parser.add_argument(
+    "--doimlin", help="add weights for imaging systematics using eboss method?", default='n')
+# parser.add_argument("--imsys_clus_fb",help="perform linear weight fits in fine redshift bins",default='n')
+parser.add_argument("--replace_syscol",
+                    help="Replace any existing WEIGHT_SYS with new weights", action='store_true')
+parser.add_argument(
+    "--splitDES", help="whether to split into SnotDES, DES, N instead of just N/S", action='store_true')
+parser.add_argument("--imsys_colname_out",
+                    help="name of the output column for the linear imaging weights", default='WEIGHT_IMLIN')
+parser.add_argument(
+    "--nran4imsys", help="number of random files to using for linear regression", default=10, type=int)
 
-parser.add_argument("--imsys_colname",help="column name for fiducial imaging systematics weight, if there is one (array of ones by default)",default=None)
-parser.add_argument("--use_allsky_rands", help="if yes, use all sky randoms to get fractional area per pixel for SYSNet data preparation",default='y')
-parser.add_argument("--par", help="if yes, use multiprocessing",default='y')
+parser.add_argument(
+    "--imsys_colname", help="column name for fiducial imaging systematics weight, if there is one (array of ones by default)", default=None)
+parser.add_argument("--use_allsky_rands",
+                    help="if yes, use all sky randoms to get fractional area per pixel for SYSNet data preparation", default='y')
+parser.add_argument("--par", help="if yes, use multiprocessing", default='y')
 
 args = parser.parse_args()
-common.printlog(str(args),logger)
+common.printlog(str(args), logger)
 
 type = args.type
 tp = type
@@ -103,9 +125,8 @@ rm = int(args.minr)
 rx = int(args.maxr)
 
 
-common.printlog('running catalogs for tracer type '+type,logger)
+common.printlog('running catalogs for tracer type '+type, logger)
 
-    
 
 if type[:3] == 'BGS' or type == 'bright' or type == 'MWS_ANY':
     prog = 'BRIGHT'
@@ -118,22 +139,23 @@ else:
 
 progl = prog.lower()
 
-mainp = main(args.type,args.verspec,survey=args.survey,relax_zbounds=args.relax_zbounds)
-mdir = mainp.mdir+progl+'/' #location of ledgers
-tdir = mainp.tdir+progl+'/' #location of targets
-#mtld = mainp.mtld
+mainp = main(args.type, args.verspec, survey=args.survey,
+             relax_zbounds=args.relax_zbounds)
+mdir = mainp.mdir+progl+'/'  # location of ledgers
+tdir = mainp.tdir+progl+'/'  # location of targets
+# mtld = mainp.mtld
 tiles = mainp.tiles
-imbits = mainp.imbits #mask bits applied to targeting
-ebits = mainp.ebits #extra mask bits we think should be applied
+imbits = mainp.imbits  # mask bits applied to targeting
+ebits = mainp.ebits  # extra mask bits we think should be applied
 
 tsnrcut = mainp.tsnrcut
 dchi2 = mainp.dchi2
-tsnrcol = mainp.tsnrcol        
+tsnrcol = mainp.tsnrcol
 zmin = mainp.zmin
 zmax = mainp.zmax
 
-#leaving these like this for easier comparison to the other scripts
-maindir = basedir +'/'+args.survey+'/LSS/'
+# leaving these like this for easier comparison to the other scripts
+maindir = basedir + '/'+args.survey+'/LSS/'
 
 ldirspec = maindir+specrel+'/'
 
@@ -144,26 +166,30 @@ writefunc = common.write_LSS_scratchcp
 if args.ext == 'h5':
     writefunc = write_LSShdf5_scratchcp
 
-def read_file(fn,columns=None):
+
+def read_file(fn, columns=None):
     if '.fits' in fn:
-        data = Table(fitsio.read(fn.replace('global','dvs_ro')))
+        data = Table(fitsio.read(fn.replace('global', 'dvs_ro')))
         if columns is not None:
             data.keep_columns(columns)
     if '.h5' in fn:
-        data = common.read_hdf5_blosc(fn.replace('global','dvs_ro'),columns=columns)
+        data = common.read_hdf5_blosc(fn.replace(
+            'global', 'dvs_ro'), columns=columns)
     return data
-nside=256
+
+
+nside = 256
 tracer_clus = args.type
-if args.doimlin == 'y' or args.prep4sysnet == 'y' or args.addsysnet=='y':
+if args.doimlin == 'y' or args.prep4sysnet == 'y' or args.addsysnet == 'y':
     syscol = args.imsys_colname_out
     tpstr = args.type
     if "BGS" in tracer_clus:
         tpstr = "BGS_BRIGHT"
-        
+
     if "LRG" in tracer_clus:
         tpstr = "LRG"
     tpmap = tpstr
-    tpmap = tpmap.replace('_zcmb','')
+    tpmap = tpmap.replace('_zcmb', '')
     inds = np.arange(rm, rx)
     print(tracer_clus[:3])
     if tracer_clus[:3] == "ELG":
@@ -174,8 +200,7 @@ if args.doimlin == 'y' or args.prep4sysnet == 'y' or args.addsysnet=='y':
         zsysmin = 0.8
         zsysmax = 1.6
         tpmap = 'ELG_LOPnotqso'
-    
-    
+
     if tracer_clus[:3] == "QSO":
         if args.imsys_zbin == "split":
             zrl = [(0.8, 1.3), (1.3, 2.1), (2.1, 3.5)]
@@ -190,10 +215,10 @@ if args.doimlin == 'y' or args.prep4sysnet == 'y' or args.addsysnet=='y':
             zrl = [(0.4, 1.1)]
         zsysmin = 0.4
         zsysmax = 1.1
-        #if args.relax_zbounds:
+        # if args.relax_zbounds:
         #    zsysmax = 1.2
         #    zsysmin = 0.3
-    
+
     if "BGS_BRIGHT-" in tracer_clus:
         zrl = [(0.1, 0.4)]
     elif tracer_clus[:3] == "BGS":
@@ -201,33 +226,32 @@ if args.doimlin == 'y' or args.prep4sysnet == 'y' or args.addsysnet=='y':
         zmin = 0.01
         zmax = 0.5
 
-    
     if args.imsys_zbin == 'fine':
         dz = 0.1
         zm = zsysmin
-        #zx = zm + dz
-        #redshift_ranges = [(zm, zx)]
+        # zx = zm + dz
+        # redshift_ranges = [(zm, zx)]
         redshift_ranges = []
         while zm < zsysmax:
             zx = zm + dz
             zx = round(zx, 1)
             redshift_ranges += [(zm, zx)]
             zm = zx
-        
+
     else:
         redshift_ranges = zrl
-    common.printlog('the redshift bins that will be fit are '+str(redshift_ranges),logger)
+    common.printlog('the redshift bins that will be fit are ' +
+                    str(redshift_ranges), logger)
     fit_maps = mainp.fit_maps_allebv
     use_maps = fit_maps
     debv = common.get_debv()
     zcmb = common.mk_zcmbmap()
 
-
     from LSS.imaging.systematics_linear_regression import (
         make_fit_maps_dictionary,
         produce_imweights,
     )
-        # define the paths for the input files
+    # define the paths for the input files
     fname_ngc_out = os.path.join(
         dirout, f"{tracer_clus}_NGC_clustering.dat."+args.ext
     )
@@ -256,23 +280,24 @@ if args.doimlin == 'y' or args.prep4sysnet == 'y' or args.addsysnet=='y':
     randoms_fnames_in = [
         randoms_fname for randoms_fname in randoms_fnames_out
     ]
-    
+
     # Load the data and randoms
     # Get all columns since they will be used for writing later
     data_sgc = read_file(fname_sgc_in)
     data_ngc = read_file(fname_ngc_in)
 
-    data_catalogs = vstack([data_sgc, data_ngc])#np.concatenate([data_sgc, data_ngc])
-    #common.printlog(str(np.unique(data_catalogs['PHOTSYS'],return_counts=True)),logger)
-
-    #randoms_catalogs = np.concatenate(
+    # np.concatenate([data_sgc, data_ngc])
+    data_catalogs = vstack([data_sgc, data_ngc])
+    # common.printlog(str(np.unique(data_catalogs['PHOTSYS'],return_counts=True)),logger)
+    common.printlog(f"data catalog shape: {data_catalogs.shape}", logger)
+    # randoms_catalogs = np.concatenate(
     randoms_catalogs = vstack(
         [read_file(fname) for fname in randoms_fnames_in]
     )
-    #common.printlog(str(np.unique(randoms_catalogs['PHOTSYS'],return_counts=True)),logger)
-    
+    # common.printlog(str(np.unique(randoms_catalogs['PHOTSYS'],return_counts=True)),logger)
+    common.printlog(f"randoms catalog shape: {randoms_catalogs.shape}", logger)
 if args.doimlin == 'y':
-     # perform regression
+    # perform regression
     weights = produce_imweights(
         data_catalogs=data_catalogs,
         randoms_catalogs=randoms_catalogs,
@@ -288,7 +313,8 @@ if args.doimlin == 'y':
         ),
         fit_maps=fit_maps,
         output_directory=dirout,
-        output_catalog_path=None,  # writing to disk will be done later to handle SGC/NGC separately
+        # writing to disk will be done later to handle SGC/NGC separately
+        output_catalog_path=None,
         output_column_name=syscol,
         save_summary_plots=True,
         nbins=10,  # is the default
@@ -297,7 +323,7 @@ if args.doimlin == 'y':
         loglevel="INFO",
         splitDES=args.splitDES,
     )
-    
+
     # Data catalogs are already loaded, just recast them to astropy Tables
     data_sgc = Table(data_sgc)
     data_ngc = Table(data_ngc)
@@ -331,7 +357,7 @@ if args.doimlin == 'y':
     del data_sgc
     del data_ngc
     #  also write the weights in the randoms
-    #if args.imsys_clus_ran:
+    # if args.imsys_clus_ran:
     fname = os.path.join(
         dirout,  f"{tracer_clus}_NGC_clustering.dat."+args.ext
     )
@@ -358,8 +384,8 @@ if args.doimlin == 'y':
             ran = Table(read_file(ran_fn))
             if syscolr in ran.colnames:
                 ran.remove_column(syscolr)
-            #ran = join(ran, dat, keys=["TARGETID_DATA"])
-            ran = claudet.join_left(ran,dat,keys=['TARGETID_DATA'])
+            # ran = join(ran, dat, keys=["TARGETID_DATA"])
+            ran = claudet.join_left(ran, dat, keys=['TARGETID_DATA'])
             if args.replace_syscol:
                 ran["WEIGHT"] /= ran["WEIGHT_SYS"]
                 ran["WEIGHT_SYS"] = ran[syscolr]
@@ -376,20 +402,21 @@ if args.doimlin == 'y':
             _add2ran(rn)
 
 if args.prep4sysnet == 'y':
-    common.printlog('preparing data to run sysnet regression for '+tracer_clus,logger)
+    common.printlog(
+        'preparing data to run sysnet regression for '+tracer_clus, logger)
     if not os.path.exists(dirout+'/sysnet'):
         os.mkdir(dirout+'/sysnet')
-        print('made '+dirout+'/sysnet')    
+        print('made '+dirout+'/sysnet')
 
     from LSS.imaging import sysnet_tools
-    
-    regl = ['N','S']
+
+    regl = ['N', 'S']
     if args.splitDES:
-        regl = ['N','SnotDES','DES']
+        regl = ['N', 'SnotDES', 'DES']
     for zl in zrl:
         zw = ''
-        zmin,zmax=zl[0],zl[1]
-        #if args.imsys_zbin == 'y':
+        zmin, zmax = zl[0], zl[1]
+        # if args.imsys_zbin == 'y':
         zw = str(zmin)+'_'+str(zmax)
         for reg in regl:
             if type == 'LRG':
@@ -407,18 +434,21 @@ if args.prep4sysnet == 'y':
             mapreg = reg
             if 'DES' in reg:
                 mapreg = 'S'
-            pwf = lssmapdirout+'/'+tpmap+'_mapprops_healpix_nested_nside'+str(nside)+'_'+mapreg+'.fits'
+            pwf = lssmapdirout+'/'+tpmap+'_mapprops_healpix_nested_nside' + \
+                str(nside)+'_'+mapreg+'.fits'
             sys_tab = Table.read(pwf)
             cols = list(sys_tab.dtype.names)
             for col in cols:
                 if 'DEPTH' in col:
                     bnd = col.split('_')[-1]
-                    sys_tab[col] *= 10**(-0.4*common.ext_coeff[bnd]*sys_tab['EBV'])
-            for ec in ['GR','RZ']:
-                if 'EBV_DIFF_'+ec in fit_maps: 
+                    sys_tab[col] *= 10**(-0.4 *
+                                         common.ext_coeff[bnd]*sys_tab['EBV'])
+            for ec in ['GR', 'RZ']:
+                if 'EBV_DIFF_'+ec in fit_maps:
                     sys_tab['EBV_DIFF_'+ec] = debv['EBV_DIFF_'+ec]
             if 'EBV_DIFF_MPF' in fit_maps:
-                sys_tab['EBV_DIFF_MPF'] = sys_tab['EBV'] - sys_tab['EBV_MPF_Mean_FW15']
+                sys_tab['EBV_DIFF_MPF'] = sys_tab['EBV'] - \
+                    sys_tab['EBV_MPF_Mean_FW15']
             if 'ZCMB' in fit_maps:
                 sys_tab['ZCMB'] = zcmb
             if 'DES' in reg:
@@ -432,61 +462,64 @@ if args.prep4sysnet == 'y':
                 elif reg == 'DES':
                     seld = desd
                     selr = desr
-                   
+
             else:
                 seld = data_catalogs['PHOTSYS'] == reg
                 selr = randoms_catalogs['PHOTSYS'] == reg
-               
-            #if args.use_allsky_rands == 'y':
+
+            # if args.use_allsky_rands == 'y':
             allsky_fn = f"/global/cfs/cdirs/desi/survey/catalogs/Y1/LSS/iron/LSScats/allsky_rpix_{mapreg}_nran18_nside256_ring.fits"
             allsky_rands = fitsio.read(allsky_fn)
-            allrands = allsky_rands['RANDS_HPIX'] # randoms count per hp pixel
+            allrands = allsky_rands['RANDS_HPIX']  # randoms count per hp pixel
             #    selr_all = allsky_rands['PHOTSYS'] == reg
             #    allrands = allsky_rands[selr_all]
-            #else:
+            # else:
             #    allrands = None
-            common.printlog(f"{tpstr} {reg} z{zmin}-{zmax}: {fitmapsbin}",logger)
+            common.printlog(
+                f"{tpstr} {reg} z{zmin}-{zmax}: {fitmapsbin}", logger)
             wtmd = args.compwtmd
-            common.printlog('using '+tpmap +' maps and '+wtmd+' weights')
-            prep_table = sysnet_tools.prep4sysnet(data_catalogs[seld], randoms_catalogs[selr], sys_tab, zcolumn='Z', allsky_rands=allrands, 
+            common.printlog('using '+tpmap + ' maps and '+wtmd+' weights')
+            prep_table = sysnet_tools.prep4sysnet(data_catalogs[seld], randoms_catalogs[selr], sys_tab, zcolumn='Z', allsky_rands=allrands,
                                                   zmin=zl[0], zmax=zl[1], nran_exp=None, nside=nside, nest=True, use_obiwan=False,
-                                                  columns=fitmapsbin,wtmd=wtmd)
+                                                  columns=fitmapsbin, wtmd=wtmd)
             fnout = dirout+'/sysnet/prep_'+tracer_clus+zw+'_'+reg+'.fits'
             if not os.path.isdir(dirout+'/sysnet/'):
-                os.makedirs( dirout+'/sysnet/')
-            common.write_LSS_scratchcp(prep_table,fnout,logger=logger)
+                os.makedirs(dirout+'/sysnet/')
+            common.write_LSS_scratchcp(prep_table, fnout, logger=logger)
 
 
 if args.addsysnet == 'y':
-    common.printlog('adding sysnet weights to data catalogs for '+tracer_clus,logger)
+    common.printlog(
+        'adding sysnet weights to data catalogs for '+tracer_clus, logger)
     from LSS.imaging import densvar
     import healpy as hp
-    #fn_full = dirout+tracer_clus+'_full'+args.use_map_veto+'.dat.fits'
-    #dd = Table.read(fn_full)
+    # fn_full = dirout+tracer_clus+'_full'+args.use_map_veto+'.dat.fits'
+    # dd = Table.read(fn_full)
     data_catalogs['WEIGHT_SN'] = np.ones(len(data_catalogs))
-    dth,dphi = densvar.radec2thphi(data_catalogs['RA'],data_catalogs['DEC'])
-    dpix = hp.ang2pix(256,dth,dphi)
+    dth, dphi = densvar.radec2thphi(data_catalogs['RA'], data_catalogs['DEC'])
+    dpix = hp.ang2pix(256, dth, dphi)
 
-    regl_sysnet = ['N','S']
+    regl_sysnet = ['N', 'S']
     if args.splitDES:
-        regl_sysnet = ['N','SnotDES','DES']   
+        regl_sysnet = ['N', 'SnotDES', 'DES']
     for reg in regl_sysnet:
         for zl in zrl:
-            #zw = ''
-            #if args.imsys_zbin == 'y':
+            # zw = ''
+            # if args.imsys_zbin == 'y':
             zw = str(zl[0])+'_'+str(zl[1])
-            sn_weights = fitsio.read(dirout+'/sysnet/'+tracer_clus+zw+'_'+reg+'/nn-weights.fits')
-            pred_counts = np.mean(sn_weights['weight'],axis=1)
-            #pix_weight = np.mean(pred_counts)/pred_counts
-            #pix_weight = np.clip(pix_weight,0.5,2.)
+            sn_weights = fitsio.read(
+                dirout+'/sysnet/'+tracer_clus+zw+'_'+reg+'/nn-weights.fits')
+            pred_counts = np.mean(sn_weights['weight'], axis=1)
+            # pix_weight = np.mean(pred_counts)/pred_counts
+            # pix_weight = np.clip(pix_weight,0.5,2.)
             pix_weight = 1./pred_counts
             pix_weight = pix_weight / pix_weight.mean()
-            pix_weight = np.clip(pix_weight,0.5,2.)
+            pix_weight = np.clip(pix_weight, 0.5, 2.)
             sn_pix = sn_weights['hpix']
             hpmap = np.ones(12*256*256)
-            for pix,wt in zip(sn_pix,pix_weight):
+            for pix, wt in zip(sn_pix, pix_weight):
                 hpmap[pix] = wt
-        
+
             sel = data_catalogs['PHOTSYS'] == reg
             if 'DES' in reg:
                 desd = common.select_regressis_DES(data_catalogs)
@@ -499,12 +532,13 @@ if args.addsysnet == 'y':
             selz = data_catalogs['Z'] > zl[0]
             selz &= data_catalogs['Z'] <= zl[1]
 
-            #print(np.sum(sel))
-            data_catalogs['WEIGHT_SN'][sel&selz] = hpmap[dpix[sel&selz]]
+            # print(np.sum(sel))
+            data_catalogs['WEIGHT_SN'][sel & selz] = hpmap[dpix[sel & selz]]
     # Catalogs are just concatenated in the order SGC, NGC
     # so this is enough to assign weights to the correct one
     transition_index = len(data_sgc)
-    assert transition_index + len(data_ngc) == len(data_catalogs['WEIGHT_SN']), "Shape mismatch!"
+    assert transition_index + \
+        len(data_ngc) == len(data_catalogs['WEIGHT_SN']), "Shape mismatch!"
     # add custom column to catalog
     data_sgc['WEIGHT_SN'] = data_catalogs['WEIGHT_SN'][:transition_index]
     data_ngc['WEIGHT_SN'] = data_catalogs['WEIGHT_SN'][transition_index:]
@@ -531,8 +565,8 @@ if args.addsysnet == 'y':
     )
 
     #  also write the weights in the randoms
-    #if args.imsys_clus_ran:
-    
+    # if args.imsys_clus_ran:
+
     fname = os.path.join(
         dirout,  f"{tracer_clus}_NGC_clustering.dat."+args.ext
     )
