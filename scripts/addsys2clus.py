@@ -171,11 +171,12 @@ def read_file(fn, columns=None):
     fn = fn.replace('global', 'dvs_ro')
     common.printlog('reading '+fn, logger)
     if '.fits' in fn:
-        data = Table(fitsio.read(fn))
+        data = Table(fitsio.read(fn), copy=False)
         if columns is not None:
             data.keep_columns(columns)
     if '.h5' in fn:
         data = common.read_hdf5_blosc(fn, columns=columns)
+    common.printlog('read '+str(len(data))+' rows from '+fn, logger)
     return data
 
 
@@ -577,6 +578,8 @@ if args.addsysnet == 'y':
     )
     dat_sgc = Table(read_file(fname, columns=["TARGETID", syscol]))
     dat = vstack([dat_sgc, dat_ngc])
+    del dat_ngc
+    del dat_sgc
     dat.rename_column("TARGETID", "TARGETID_DATA")
     regl = ["NGC", "SGC"]
     syscolr = syscol
@@ -589,7 +592,7 @@ if args.addsysnet == 'y':
                 dirout,
                 f"{tracer_clus}_{reg}_{rann}_clustering.ran."+args.ext,
             )
-            ran = Table(read_file(ran_fn))
+            ran = read_file(ran_fn)
             if syscolr in ran.colnames:
                 ran.remove_column(syscolr)
             ran = join(ran, dat, keys=["TARGETID_DATA"])
@@ -598,6 +601,7 @@ if args.addsysnet == 'y':
                 ran["WEIGHT_SYS"] = ran[syscolr]
                 ran["WEIGHT"] *= ran["WEIGHT_SYS"]
             writefunc(ran, ran_fn, logger=logger)
+            del ran
 
     if args.par == "y":
         from multiprocessing import Pool
