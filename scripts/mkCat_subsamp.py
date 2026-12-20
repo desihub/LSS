@@ -157,7 +157,13 @@ if args.mkfulldat == 'y':
 
     common.printlog('reading full data file '+dirin+args.input_tracer+'_full'+args.use_map_veto+'.dat.fits',logger)
     fulldat = fitsio.read(dirin.replace('global','dvs_ro')+args.input_tracer+'_full'+args.use_map_veto+'.dat.fits')
-    
+    if args.compmd == 'NN' and 'WEIGHTFRACZNN' not in fulldat.dtype.names:
+        # the nearest-neighbor weight must be computed on the parent full catalog: the cuts below (e.g., on absolute magnitude) remove unassigned targets,
+        # so if mkclusdat computed it on the subsample full catalog, the NN upweighting would be lost (WEIGHTFRACZNN would reduce to 1/FRACZ_TILELOCID)
+        common.printlog('WEIGHTFRACZNN not found in the parent full catalog, computing it before applying the subsample cut', logger)
+        from numpy.lib import recfunctions as rfn
+        fulldat = rfn.append_fields(fulldat, 'WEIGHTFRACZNN', common.mk_fracz_pNNweight(fulldat, logger=logger), usemask=False)
+
     def is_float(s):
         "Short check if an object (string) can be converted to a floating-point (real) number"
         try:
@@ -395,6 +401,7 @@ def get_ntile_info(clus_orig_fname):
         comp_ntl *= fttl # if not using altmtl, also multiply by the mean FRAC_TLOBS_TILES for each NTILE to get the completeness. Both are indexed by NTILE-1
     return comp_ntl, weight_ntl # both are indexed by NTILE-1 as common.addnbar expects
 
+nn_weights_full = {} # NN weights computed on whole full catalogs (if the WEIGHTFRACZNN column is missing), keyed by file name, so that the computation is not repeated for each region
 def get_ntile_info_from_full(full_orig_fname, tp, reg, ismock=False):
     columns = ['RA', 'DEC', 'NTILE']
     if tp[:3] == 'QSO': columns += ['Z', 'ZWARN']
@@ -403,65 +410,51 @@ def get_ntile_info_from_full(full_orig_fname, tp, reg, ismock=False):
     if tp[:3] == 'BGS': columns += ['ZWARN', 'DELTACHI2']
     if ismock: columns += ['TARGETID']
     columns += ['FRACZ_TILELOCID', 'FRAC_TLOBS_TILES'] if weightileloc else ['PROB_OBS']
-    if args.compmd == 'NN':
-       columns += ['NEW_WEIGHTFRACZ']
-    ff = fitsio.read(full_orig_fname.replace('global','dvs_ro'), columns=columns)
+    full_orig_fname = full_orig_fname.replace('global','dvs_ro')
+    with fitsio.FITS(full_orig_fname) as full_file: full_colnames = full_file[1].get_colnames()
+    zcol = 'Z' if 'Z' in full_colnames else 'Z_not4clus' # as in mkclusdat, which renames Z_not4clus to Z if there is no Z column
+    if zcol not in columns: columns.append(zcol)
+    compute_nn = False
+    if args.compmd == 'NN': # mkclusdat uses WEIGHTFRACZNN as WEIGHT_COMP, computing it from the full catalog if the column is missing
+        if 'WEIGHTFRACZNN' in full_colnames:
+            columns += ['WEIGHTFRACZNN']
+        else:
+            compute_nn = True
+            columns += ['TILELOCID'] + ['ZWARN'] * ('ZWARN' not in columns)
+    ff = fitsio.read(full_orig_fname, columns=columns)
+    if compute_nn:
+        if full_orig_fname not in nn_weights_full:
+            common.printlog('WEIGHTFRACZNN not found in '+full_orig_fname+', computing it as in mkclusdat', logger)
+            nn_weights_full[full_orig_fname] = common.mk_fracz_pNNweight(ff, logger=logger) # on the whole full catalog, before any cuts, as in mkclusdat
+        weights_nn = nn_weights_full[full_orig_fname] # the full catalog rows are read in the same order for each region, so the cached weights match
     # select region (NGC/SGC)
     sel = common.splitGC(ff)
     if reg == 'SGC': sel = ~sel
     ff = ff[sel]
+    if compute_nn: weights_nn = weights_nn[sel]
     del sel
-    # define "good z" cuts from the full catalog to the clustering catalog, based on the tracer type, in accordance with the mkclusdat function
-    if tp[:3] == 'QSO':
-        #good redshifts are currently just the ones that should have been defined in the QSO file when merged in full
-        wz = ff['Z']*0 == 0
-        wz &= ff['Z'] != 999999
-        wz &= ff['Z'] != 1.e20
-        wz &= ff['ZWARN'] != 999999
-        if ismock:
-            wz &= ff['TARGETID'] < 419430400000000
-    if tp[:3] == 'ELG':
-        wz = ff['ZWARN']*0 == 0
-        wz &= ff['ZWARN'] != 999999
-        if dchi2 is not None:
-            wz &= ff['o2c'] > dchi2
-        wz &= ff['LOCATION_ASSIGNED'] == 1
-        if ismock:
-            wz &= ff['TARGETID'] < 838860800000000
-    if tp[:3] == 'LRG' or tp[:3] == 'LGE':
-        print('applying extra cut for LRGs')
-        # Custom DELTACHI2 vs z cut from Rongpu
-        wz = ff['ZWARN'] == 0
-        wz &= ff['ZWARN']*0 == 0
-        wz &= ff['ZWARN'] != 999999
-        if ismock:
-            wz &= ff['Z']<1.5
-        else:
-            if dchi2 is not None:
-                from LSS import ssr_tools
-                selg = ssr_tools.LRG_goodz(ff)
-                wz &= selg
-    if tp[:3] == 'BGS':
-        wz = ff['ZWARN'] == 0
-        wz &= ff['ZWARN']*0 == 0
-        wz &= ff['ZWARN'] != 999999
-        if dchi2 is not None:
-            wz &= ff['DELTACHI2'] > dchi2
-    ff = ff[wz] # apply the "good z" cut to get the same objects as in the clustering catalog
+    wz = ct.mkclusdat_selection_from_full(ff, tp, dchi2=dchi2, ismock=False) # define "good z" cuts from the full catalog to the clustering catalog, based on the tracer type, in accordance with the mkclusdat function
+    # the uncut clustering catalog is made by mkCat_main.py with its default --relax_zbounds y (these bounds can differ from zmin/zmax used for the subsample in this script)
+    base_zbounds = main(tp, args.verspec, survey=args.survey, relax_zbounds='y')
+    wz &= (ff[zcol] > base_zbounds.zmin) & (ff[zcol] < base_zbounds.zmax) # redshift range cut, as in mkclusdat
+    common.printlog(f'cutting {tp} full catalog to the base clustering catalog redshift range {base_zbounds.zmin} < {zcol} < {base_zbounds.zmax}', logger)
+    del base_zbounds
+    ff = ff[wz] # apply the "good z" and redshift range cuts to get the same objects as in the clustering catalog
+    if compute_nn: weights_nn = weights_nn[wz]
     del wz
     if args.compmd == 'NN':
-        weights_comp = ff['NEW_WEIGHTFRACZ']
+        weights_comp = weights_nn if compute_nn else ff['WEIGHTFRACZNN']
     elif  weightileloc:
         weights_comp = 1./ff['FRACZ_TILELOCID'] 
     else:
         weights_comp = 129/(1+128*ff['PROB_OBS']) # compute WEIGHT_COMP in accordance with the mkclusdat function
     weight_ntl = np.bincount(ff['NTILE']-1, weights=weights_comp) / np.bincount(ff['NTILE']-1) # mean of WEIGHT_COMP for each (positive integer) NTILE in the data. Note that the NTILE values are shifted down by 1 to avoid guaranteed division by zero for NTILE=0
     comp_ntl = 1 / weight_ntl # the completeness is the inverse of the mean weight (for each NTILE). Indexed by NTILE-1
-    if args.compmd != 'altmtl':
+    if args.compmd == 'not_altmtl': # as in get_ntile_info: PROB_OBS (altmtl) and the nearest-neighbor weight (NN) already account for FRAC_TLOBS_TILES
         fttl = np.bincount(ff['NTILE']-1, weights=ff['FRAC_TLOBS_TILES']) / np.bincount(ff['NTILE']-1) # mean of FRAC_TLOBS_TILES for each (positive integer) NTILE in data (although shouldn't this be computed in randoms?). Note that the NTILE values are shifted down by 1 to avoid guaranteed division by zero for NTILE=0
-        comp_ntl *= fttl # if not using altmtl, also multiply by the mean FRAC_TLOBS_TILES for each NTILE to get the completeness. Both are indexed by NTILE-1
+        comp_ntl *= fttl # if not using altmtl or NN, also multiply by the mean FRAC_TLOBS_TILES for each NTILE to get the completeness. Both are indexed by NTILE-1
     return comp_ntl, weight_ntl # both are indexed by NTILE-1 as common.addnbar expects
- 
+
 if args.nz == 'y':
     for reg in regions:#allreg:
         #file names
@@ -475,6 +468,8 @@ if args.nz == 'y':
         extra_dir = 'nonKP'
         if args.compmd == 'altmtl':
             extra_dir = 'PIP'
+        elif args.compmd == 'NN':
+            extra_dir = 'CMBLENS'
         clus_orig = dirin+'/'+extra_dir+'/'+args.input_tracer+'_'+reg+'_clustering.dat.fits' # use original uncut data to get info for consistency / so that angular upweighting can be weighted consistently (for altmtl/PIP)
         if os.path.isfile(clus_orig): # use clustering catalog if it exists (then the process is simpler)
             comp_ntl, weight_ntl = get_ntile_info(clus_orig)

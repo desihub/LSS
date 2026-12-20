@@ -1,8 +1,7 @@
 import numpy as np
 from astropy.table import Table, vstack
 import fitsio
-from LSS.common_tools import write_LSS_scratchcp, splitGC, goodz_infull
-from LSS.globals import main
+from LSS.common_tools import write_LSS_scratchcp, splitGC, mk_fracz_pNNweight
 from pycorr import setup_logging
 import logging
 import argparse
@@ -10,9 +9,9 @@ import os
 
 
 setup_logging()
-logger = logging.getLogger('combine_BGS_BRIGHT_FAINT')
+logger = logging.getLogger('combine_BGSorELG')
 
-parser = argparse.ArgumentParser(description="Combines BGS_BRIGHT and BGS_FAINT (nonKP) catalogs, full or identical subsamples (use --ccut to specify subsamples; the corresponding BRIGHT and FAINT subsample clustering catalogs must exist before running this script, you can produce them with mkCat_subsamp.py)", formatter_class=argparse.ArgumentDefaultsHelpFormatter)
+parser = argparse.ArgumentParser(description="Combines BGS_BRIGHT and BGS_FAINT or ELG_LOPnotqso and ELG_VLOnotqso (nonKP) catalogs, full or identical subsamples (use --ccut to specify subsamples; the corresponding BRIGHT and FAINT subsample clustering catalogs must exist before running this script, you can produce them with mkCat_subsamp.py)", formatter_class=argparse.ArgumentDefaultsHelpFormatter)
 parser.add_argument("--ccut", help="if combining subsamples, the string that defines them (default is empty string for full catalogs)", default='')
 #arguments to find input data
 parser.add_argument("--basedir", help="base directory for input, note that a versioning structure is expected under this directory", default='/dvs_ro/cfs/cdirs/desi/survey/catalogs/')
@@ -20,6 +19,7 @@ parser.add_argument("--version", help="catalog version for input", default='v2')
 parser.add_argument("--survey", help="e.g., Y1, DA2", default='DA2')
 parser.add_argument("--verspec", help="version for redshifts", default='loa-v1')
 parser.add_argument("--outdir", help="directory for output", default=os.environ['SCRATCH'])
+parser.add_argument("--compmd", choices=['not_altmtl', 'altmtl', 'NN'], help="completeness mode, same meaning as in mkCat_subsamp.py: 'not_altmtl' uses FRACZ_TILELOCID (and FRAC_TLOBS_TILES) for completeness; 'altmtl' (PIP/altmtl) uses PROB_OBS, and the input catalogs are looked up in the PIP subdirectory instead of nonKP; 'NN' uses the nearest-neighbor completeness weight WEIGHTFRACZNN", default='not_altmtl')
 parser.add_argument("--tracer", choices=['BGS', 'ELG'], help="which base tracer type is getting combined?", default='BGS')
 parser.add_argument("--data", choices=['y', 'n'], help="write the data catalog?", default='y')
 parser.add_argument("--random_data_ratio", choices=['unity', 'first_original', 'first_subsampled'], help="how to set the random-to-data weight ratio for BRIGHT and FAINT (they must be equal). 'unity' sets the ratio to 1; 'first_original' is closer to the default from LSS catalogs, which takes the first ratio (in this case, BRIGHT) before subsampling; 'first_subsampled' takes the first ratio after subsampling (this keeps the first tracer random weights untouched after subsampling, whereas the previous option upscales them). the original choice was 'unity', but it turned out to cause issues with thecov analytical covariances", default='first_original')
@@ -31,11 +31,15 @@ parser.add_argument("--par", choices=['y', 'n'], help="run different random numb
 args = parser.parse_args()
 logger.info(f"Running with arguments: {args}")
 
-input_dir = os.path.join(args.basedir, args.survey, 'analysis', args.verspec, 'LSScats', args.version, 'nonKP') + '/' # basedir with analysis, where we keep non-standard clustering catalogs
+extra_dir = {'not_altmtl': 'nonKP', 'altmtl': 'PIP', 'NN': 'CMBLENS'}[args.compmd] # subdirectory selection
+# Completeness logic (as in mkCat_subsamp.py): the completeness per NTILE is the inverse of the mean completeness weight in data.
+# The extra mean FRAC_TLOBS_TILES factor applies only in 'not_altmtl' mode (for altmtl, PROB_OBS already accounts for it; for NN, the completeness weight is measured directly from data and nz is normalized by data, see common.addnbar)
+use_fttl = args.compmd == 'not_altmtl'
+input_dir = os.path.join(args.basedir, args.survey, 'analysis', args.verspec, 'LSScats', args.version, extra_dir) + '/' # basedir with analysis, where we keep non-standard clustering catalogs
 logger.info(f"Primary input directory is {input_dir}")
 output_dir: str = args.outdir + '/'
 logger.info(f"Output directory is {output_dir}")
-input_dir_main = os.path.join(args.basedir, args.survey, 'LSS', args.verspec, 'LSScats', args.version, 'nonKP') + '/' # basedir with LSS to find the non-cut clustering catalogs, and for fallback if the cut clustering catalogs are not found in the analysis directory
+input_dir_main = os.path.join(args.basedir, args.survey, 'LSS', args.verspec, 'LSScats', args.version, extra_dir) + '/' # basedir with LSS to find the non-cut clustering catalogs, and for fallback if the cut clustering catalogs are not found in the analysis directory
 logger.info(f"Input directory for non-cut catalogs (and fallback) is {input_dir_main}")
 input_dir_main_full = os.path.join(args.basedir, args.survey, 'LSS', args.verspec, 'LSScats', args.version) + '/' # basedir with LSS to find the non-cut full catalogs if needed (for DR3, the non-cut clustering catalogs are not made)
 logger.info(f"Input directory for non-cut full catalogs (if they are needed) is {input_dir_main_full}")
@@ -68,11 +72,24 @@ def read_catalog(sample: str, reg: str, iran: int | None = None) -> Table:
     return Table(fitsio.read(path))
 
 
+def vstack_exact(tables: list[Table], what: str) -> Table:
+    """
+    Stack tables that must have identical columns.
+    The default astropy vstack (outer join) would silently produce masked columns if, e.g., only one sample has BITWEIGHTS/PROB_OBS.
+    """
+    colnames = [set(table.colnames) for table in tables]
+    if any(these_colnames != colnames[0] for these_colnames in colnames[1:]):
+        all_colnames = set.union(*colnames)
+        missing = [sorted(all_colnames - these_colnames) for these_colnames in colnames]
+        raise ValueError(f"Column mismatch when stacking {what}; columns missing from each table: {missing}")
+    return vstack(tables, join_type='exact')
+
+
 def combine_regions(reg_cat_dict: dict[str, Table]) -> Table:
     """Combine the NGC and SGC catalogs for a given sample. Add a column to indicate the region."""
     for region, cat in reg_cat_dict.items():
         cat['REGION'] = region
-    return vstack(list(reg_cat_dict.values())) # doesn't work without the list() wrapper for some reason
+    return vstack_exact(list(reg_cat_dict.values()), what=f"regions {list(reg_cat_dict.keys())}")
 
 
 def get_total_weights(catalog: Table) -> np.typing.NDArray[np.float64]: return catalog['WEIGHT'] * catalog['WEIGHT_FKP']
@@ -85,6 +102,7 @@ def select_phot(catalog: Table, phot_region: str) -> Table: return catalog[catal
 # preparation for NX computation
 nz_data = {}
 comp_ntile_factors = {}
+nn_weights_full = {} # NN weights computed on whole full catalogs (if the WEIGHTFRACZNN column is missing), keyed by base sample, so that the computation is not repeated for each region
 for (sample, sample_base) in zip(samples, samples_base):
     nz_data[sample] = {}
     comp_ntile_factors[sample] = {}
@@ -95,35 +113,66 @@ for (sample, sample_base) in zip(samples, samples_base):
         logger.info(f"Obtaining NTILE data for sample {sample_base} and region {reg}")
         base_clustering_data_fname = input_dir_main + f'{args.tracer}_{sample_base}_{reg}_clustering.dat.fits' # the base sample catalog should be in the main input dir
         if os.path.isfile(base_clustering_data_fname): # use it
-            base_data = fitsio.read(base_clustering_data_fname, columns=['NTILE', 'WEIGHT_COMP', 'FRAC_TLOBS_TILES'])
+            base_data = fitsio.read(base_clustering_data_fname, columns=['NTILE', 'WEIGHT_COMP'] + ['FRAC_TLOBS_TILES'] * use_fttl)
             comp_ntl = np.bincount(base_data['NTILE']-1) / np.bincount(base_data['NTILE']-1, weights=base_data['WEIGHT_COMP']) # inverse of the mean completeness weight in data for each NTILE value (note that it is shifted down by 1)
         else: # use the full catalog to get the NTILE info (particularly for DR3), need extra steps for compatibility with the clustering catalog
-            cols = ['RA', 'DEC', 'NTILE', 'ZWARN', 'DELTACHI2', 'FRACZ_TILELOCID', 'FRAC_TLOBS_TILES']
+            cols = ['RA', 'DEC', 'NTILE', 'ZWARN', 'DELTACHI2']
+            full_fname = input_dir_main_full + f'{args.tracer}_{sample_base}_full_HPmapcut.dat.fits'
+            with fitsio.FITS(full_fname) as full_file: full_colnames = full_file[1].get_colnames()
+            zcol = 'Z' if 'Z' in full_colnames else 'Z_not4clus' # as in mkclusdat, which renames Z_not4clus to Z if there is no Z column
+            cols.append(zcol)
+            # columns needed to reconstruct WEIGHT_COMP depend on the completeness mode, see below
+            compute_nn = False
+            if args.compmd == 'altmtl':
+                cols += ['PROB_OBS']
+            elif args.compmd == 'NN': # mkclusdat uses WEIGHTFRACZNN as WEIGHT_COMP, computing it from the full catalog if the column is missing
+                if 'WEIGHTFRACZNN' in full_colnames:
+                    cols += ['WEIGHTFRACZNN']
+                else:
+                    compute_nn = True
+                    cols += ['TILELOCID', 'FRACZ_TILELOCID']
+            else:
+                cols += ['FRACZ_TILELOCID']
+            if use_fttl:
+                cols.append('FRAC_TLOBS_TILES')
             if args.tracer == 'ELG':
-                cols.append('o2c')
-            base_data = fitsio.read(input_dir_main_full + f'{args.tracer}_{sample_base}_full_HPmapcut.dat.fits', columns=cols)
+                cols += ['o2c', 'LOCATION_ASSIGNED']
+            base_data = fitsio.read(full_fname, columns=cols)
+            if compute_nn:
+                if sample_base not in nn_weights_full:
+                    logger.info(f"WEIGHTFRACZNN not found in {full_fname}, computing it as in mkclusdat")
+                    nn_weights_full[sample_base] = mk_fracz_pNNweight(base_data, logger=logger) # on the whole full catalog, before any cuts, as in mkclusdat
+                weights_nn = nn_weights_full[sample_base] # the full catalog rows are read in the same order for each region, so the cached weights match
             # select region (NGC/SGC)
             sel = splitGC(base_data)
             if reg == 'SGC': sel = ~sel
             base_data = base_data[sel]
+            if compute_nn: weights_nn = weights_nn[sel]
             del sel
-            # define "good z" cuts from the full catalog to the clustering catalog in accordance with the mkclusdat function for BGS
-            wz = base_data['ZWARN'] == 0
-            wz &= base_data['ZWARN']*0 == 0
-            wz &= base_data['ZWARN'] != 999999
-            wz &= goodz_infull(args.tracer,base_data)
-            #if args.tracer == 'BGS':
-            #    dchi2 = main('BGS_' + sample_base, args.verspec, survey=args.survey).dchi2
-            #    if dchi2 is not None:
-            #        wz &= base_data['DELTACHI2'] > dchi2
-            #elif args.tracer == 'ELG':
-            #    wz &= base_data['o2c'] > 0.9
-            base_data = base_data[wz] # apply the "good z" cut to get the same objects as in the clustering catalog
+            from LSS.main import cattools as ct
+            wz = ct.mkclusdat_selection_from_full_BGSorELG(base_data, args.tracer) # define "good z" cuts from the full catalog to the clustering catalog in accordance with the mkclusdat function
+            # redshift range cut, as in mkclusdat; the base clustering catalog is made by mkCat_main.py with its default --relax_zbounds y
+            from LSS.globals import main
+            base_zbounds = main(f'{args.tracer}_{sample_base}', args.verspec, survey=args.survey, relax_zbounds='y')
+            logger.info(f"Cutting {args.tracer}_{sample_base} full catalog to the base clustering catalog redshift range {base_zbounds.zmin} < {zcol} < {base_zbounds.zmax}")
+            wz &= (base_data[zcol] > base_zbounds.zmin) & (base_data[zcol] < base_zbounds.zmax)
+            del base_zbounds
+            base_data = base_data[wz] # apply the "good z" and redshift range cuts to get the same objects as in the clustering catalog
+            if compute_nn: weights_nn = weights_nn[wz]
             del wz
             # now should match the clustering catalog
-            comp_ntl = np.bincount(base_data['NTILE']-1) / np.bincount(base_data['NTILE']-1, weights=1/base_data['FRACZ_TILELOCID']) # inverse of the mean completeness weight in data for each NTILE value (note that it is shifted down by 1)
-        fttl = np.bincount(base_data['NTILE']-1, weights=base_data['FRAC_TLOBS_TILES']) / np.bincount(base_data['NTILE']-1) # mean of FRAC_TLOBS_TILES for each (positive integer) NTILE in data (randoms might be more correct for this; note that NTILE is shifted down by 1)
-        comp_ntile_factors[sample][reg] = comp_ntl * fttl # indexed by NTILE-1
+            # reconstruct WEIGHT_COMP as done in mkclusdat, depending on the completeness mode
+            if args.compmd == 'altmtl':
+                weights_comp = 129 / (1 + 128 * base_data['PROB_OBS'])
+            elif args.compmd == 'NN':
+                weights_comp = weights_nn if compute_nn else base_data['WEIGHTFRACZNN']
+            else:
+                weights_comp = 1 / base_data['FRACZ_TILELOCID']
+            comp_ntl = np.bincount(base_data['NTILE']-1) / np.bincount(base_data['NTILE']-1, weights=weights_comp) # inverse of the mean completeness weight in data for each NTILE value (note that it is shifted down by 1)
+        if use_fttl:
+            fttl = np.bincount(base_data['NTILE']-1, weights=base_data['FRAC_TLOBS_TILES']) / np.bincount(base_data['NTILE']-1) # mean of FRAC_TLOBS_TILES for each (positive integer) NTILE in data (randoms might be more correct for this; note that NTILE is shifted down by 1)
+            comp_ntl = comp_ntl * fttl
+        comp_ntile_factors[sample][reg] = comp_ntl # indexed by NTILE-1
         del base_data # free memory
 
 
@@ -172,7 +221,7 @@ os.makedirs(output_dir, exist_ok=True) # make sure the output directory exists
 if args.data == 'y':
     for reg in regions:
         logger.info(f"Combining {samples} data for region {reg}")
-        this_data_comb = vstack([data[sample][reg] for sample in samples])
+        this_data_comb = vstack_exact([data[sample][reg] for sample in samples], what=f"{samples} data for region {reg}")
         path = os.path.join(output_dir, f'{args.tracer}_{sample_comb}_{reg}_clustering.dat.fits')
         logger.info(f"Writing {sample_comb} data for region {reg} to {path}")
         write_LSS_scratchcp(this_data_comb, path, logger=logger)
@@ -231,11 +280,11 @@ def process_random(iran: int):
         logger.info(f"Reweighting in photometric region {phot_region} for random number {iran}. Original random-to-data weight ratios are {random_to_data_ratios_orig}, after subsampling they are {random_to_data_ratios}; target random-to-data weight ratio is {target_ratio}")
         for i in range(len(samples)): randoms_in_region[i]['WEIGHT'] *= target_ratio / random_to_data_ratios[i] # make random-to-data ratio target_ratio for BRIGHT and FAINT parts in each region
         logger.info(f"Stacking in photometric region {phot_region} for random number {iran}")
-        random_comb.append(vstack(randoms_in_region))
+        random_comb.append(vstack_exact(randoms_in_region, what=f"{samples} randoms in photometric region {phot_region} for random number {iran}"))
         logger.info(f"Finished with photometric region {phot_region} for random number {iran}")
     del randoms_in_region, all_random_indices, n_random_split, random_indices # free memory
     logger.info(f"Stacking photometric regions {phot_regions} for random number {iran}")
-    random_comb = vstack(random_comb)
+    random_comb = vstack_exact(random_comb, what=f"photometric regions {phot_regions} for random number {iran}")
 
     # should balance weights for z<0.5 only?
     # ok/good to manage imaging systematics separately
