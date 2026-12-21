@@ -71,7 +71,7 @@ class RawDescriptionArgumentDefaultsHelpFormatter(argparse.RawDescriptionHelpFor
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=RawDescriptionArgumentDefaultsHelpFormatter)
 
 subsample_group = parser.add_argument_group('subsample selection/cut options')
-subsample_group.add_argument("--ccut", help="subsample cut; e.g. prop-color-hi-p50-dz0.01 for the upper weighted color half in redshift slices of width 0.01 (see description)", default='FSFABSmagwecorr-R-20.5-umzgper-50')
+subsample_group.add_argument("--ccut", help="a string that is used to define your subsample. the default value encodes a Mr < 20.5 cut based on FastSpecFit plus ad hoc e correction with a further selection of 50%% highest u-z color values; for more options, check the code. For example, prop-color-hi-p50-dz0.01 selects the upper weighted color half in redshift slices of width 0.01 (see description)", default='FSFABSmagwecorr-R-20.5-umzgper-50')
 
 input_data_group = parser.add_argument_group('input data options', description='arguments to find input data')
 input_data_group.add_argument("--input_tracer", help="tracer type that subsample will come from", required=True)
