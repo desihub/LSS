@@ -8,6 +8,21 @@ source /global/common/software/desi/users/adematti/cosmodesi_environment.sh main
 PYTHONPATH=$HOME/LSS/py:$PYTHONPATH #change $HOME to wherever you git clone the LSS rep
 srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python scripts/mkCat_subsamp.py --input_tracer BGS_BRIGHT --mkfulldat y --clusd y --clusran y --nz y --splitGC y --ccut FSFABSmagwecorr-R-20.5-SFRlper-35 --imsys_clus y --imsys_clus_ran y
 Up to imaging systematics regression takes ~7 minutes ; imaging systematics takes another ~3 minutes
+
+Photometric property cuts use --ccut prop-<property>-<lo|hi>-p<percentile>-dz<width>,
+for example prop-color-hi-p50-dz0.01. Properties are color, rw1 and lum; their
+bands follow the tracer's DR2 property splits. Percentiles use parent clustering
+WEIGHT separately in each redshift slice and N, SnotDES and DES imaging region.
+Color is the extinction-corrected red/blue flux ratio: R/G for BGS and ELG,
+Z/R for LRG, W1/R for QSO; rw1 is W1/R for all tracers. Lum is minus the
+extinction-corrected apparent magnitude in R, Z, G and R respectively.
+The parent NGC and SGC clustering catalogs must exist in the input nonKP (or
+PIP for altmtl) directory, and must have matching full-catalog redshifts.
+Parent objects at the threshold are assigned by weighted rank, with TARGETID
+breaking ties; other full-catalog objects at the threshold go in the lower
+split. Invalid properties, cells without parent objects and objects outside the
+tracer redshift range are excluded. Use --des_resamp y to sample and normalize
+randoms separately in the three imaging regions for any tracer.
 """
 #
 #standard python
@@ -56,7 +71,7 @@ class RawDescriptionArgumentDefaultsHelpFormatter(argparse.RawDescriptionHelpFor
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=RawDescriptionArgumentDefaultsHelpFormatter)
 
 subsample_group = parser.add_argument_group('subsample selection/cut options')
-subsample_group.add_argument("--ccut", help="a string that is used to define your subsample. the default value encodes a Mr < 20.5 cut based on FastSpecFit plus ad hoc e correction with a further selection of 50%% highest u-z color values; for more options, check the code", default='FSFABSmagwecorr-R-20.5-umzgper-50')
+subsample_group.add_argument("--ccut", help="subsample cut; e.g. prop-color-hi-p50-dz0.01 for the upper weighted color half in redshift slices of width 0.01 (see description)", default='FSFABSmagwecorr-R-20.5-umzgper-50')
 
 input_data_group = parser.add_argument_group('input data options', description='arguments to find input data')
 input_data_group.add_argument("--input_tracer", help="tracer type that subsample will come from", required=True)
@@ -82,6 +97,8 @@ random_group = parser.add_argument_group('random catalogs options')
 random_group.add_argument("--minr", help="minimum number for random files", default=0, type=int)
 random_group.add_argument("--maxr", help="maximum number for random files (plus one), 18 (0 through 17) are available (it is worth running all in parallel, see the option below)", default=18, type=int)
 random_group.add_argument("--par", choices=['y', 'n'], help="run different random numbers in parallel? (recommended for processing multiple randoms, but typically requires a compute node with more memory, should not be run in parallel on a login node)", default='y')
+random_group.add_argument("--des_resamp", choices=['auto', 'y'], default='auto',
+                          help="sample and normalize randoms separately in N, SnotDES and DES; auto retains the tracer default (three regions for QSO, N/S otherwise)")
 
 imsys_group = parser.add_argument_group('imaging systematics regression options', description='options on linear regression for imaging systematics; the first two can be seen as additional catalog creation steps')
 imsys_group.add_argument("--imsys_clus", choices=['n', 'y'], help="add weights for imaging systematics using eboss method, applied to clustering catalogs?", default='n')
@@ -233,6 +250,24 @@ if args.mkfulldat == 'y':
 
     # add `elif`s for any additional selections here
         
+    elif args.ccut.startswith('prop-'):
+        from LSS.property_splits import parse_cut, photometric_regions, select_property
+
+        parse_cut(args.ccut)
+        parent_dir = 'PIP' if args.compmd == 'altmtl' else 'nonKP'
+        parent = []
+        for region in ['NGC', 'SGC']:
+            filename = os.path.join(dirin, parent_dir, args.input_tracer + '_' + region + '_clustering.dat.fits')
+            common.printlog('reading parent clustering catalog ' + filename, logger)
+            parent.append(fitsio.read(filename.replace('global', 'dvs_ro'),
+                                      columns=['TARGETID', 'Z', 'WEIGHT']))
+        parent = np.concatenate(parent)
+        regions_full = photometric_regions(fulldat)
+        sel = select_property(fulldat, parent, args.input_tracer, args.ccut,
+                              regions_full, zmin, zmax)
+        common.printlog('length after property selection ' + str(np.sum(sel)), logger)
+        del parent, regions_full
+
     elif is_float(args.ccut): # following the example of the -21.35 cut used for BGS_BRIGHT in DR2 BAO analysis, which yielded a ~constant density sample, this option allows you to apply a simple cut on absolute magnitude (below the given value) without any k-correction, which yields a ~constant density sample
         # might want to check that the float value is negative or within some reasonable range, although it probably depends on the tracer and redshift range
         common.printlog('applying the '+args.ccut+' selection on absolute magnitude without k-correction',logger)
@@ -318,7 +353,7 @@ if mkclusran:
 
     clus_arrays = [fitsio.read(args.outdir.replace('global','dvs_ro')+'/'+tracer_out+'_clustering.dat.fits')]
     def _parfun_cr(ii):
-        ct.mkclusran(ranin,args.outdir+'/'+tracer_out+'_',ii,rcols=rcols,clus_arrays=clus_arrays,use_map_veto=args.use_map_veto,compmd=nzcompmd,logger=logger,tp=args.input_tracer)
+        ct.mkclusran(ranin,args.outdir+'/'+tracer_out+'_',ii,rcols=rcols,clus_arrays=clus_arrays,use_map_veto=args.use_map_veto,compmd=nzcompmd,logger=logger,tp=args.input_tracer,des_resamp=args.des_resamp == 'y')
     if args.par == 'y':
         from multiprocessing import Pool
         with Pool() as pool:

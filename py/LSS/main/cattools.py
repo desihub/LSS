@@ -4792,15 +4792,27 @@ def mkclusran(flin,fl,rann,rcols=['Z','WEIGHT'],des_resamp=False,zmask=False,utl
             th_ran,phi_ran = (-ffcn['DEC']+90.)*np.pi/180.,ffcn['RA']*np.pi/180.
             th_dat,phi_dat = (-fcdn['DEC']+90.)*np.pi/180.,fcdn['RA']*np.pi/180.
             pixr = hp.ang2pix(256,th_ran,phi_ran,nest=True)
-            selregr_des = des[pixr]
+            selregr_des = des[pixr] & (ffcn['PHOTSYS'] == 'S')
             pixd = hp.ang2pix(256,th_dat,phi_dat,nest=True)
-            selregd_des = des[pixd]
+            selregd_des = des[pixd] & (fcdn['PHOTSYS'] == 'S')
             selregr = ffcn['PHOTSYS'] ==  'N'
             selregd = fcdn['PHOTSYS'] ==  'N'
             rand_sel = [selregr,selregr_des,~selregr&~selregr_des]
             dat_sel = [ selregd,selregd_des,~selregd&~selregd_des]
 
-            ffcn = _resamp(rand_sel,dat_sel,ffcn,fcdn)
+            active_dat, active_ran = [], []
+            for name, dsel, rsel in zip(['N', 'DES', 'SnotDES'], dat_sel, rand_sel):
+                has_data, has_randoms = np.any(dsel), np.any(rsel)
+                if not has_data and not has_randoms:
+                    continue
+                if not has_data or not has_randoms:
+                    raise ValueError('cannot resample ' + name +
+                                     ': data and random catalogs must both contain objects')
+                active_dat.append(dsel)
+                active_ran.append(rsel)
+            if not active_dat:
+                raise ValueError('cannot resample empty data and random catalogs')
+            ffcn = _resamp(active_ran,active_dat,ffcn,fcdn)
         no_resamp = False
         if reg == 'N' or (reg == 'S' and des_resamp == False):
             no_resamp = True
