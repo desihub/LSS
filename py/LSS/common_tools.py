@@ -1639,6 +1639,17 @@ def add_map_cols(fn, rann, logger=None, new_cols=['HALPHA', 'HALPHA_ERROR', 'CAL
 
 
 def add_veto_col(fn, tracer, ran=False, tracer_mask='lrg', rann=0, tarver='targetsDR9v1.1.1',tarver11='targetsDR11v5.2.0', dr11=False,redo=False, logger=None, return_array=False):
+    """
+    Add the imaging veto column <tracer_mask>_mask to a catalog by a LEFT JOIN
+    on TARGETID: every input row is kept, in its original order, and rows may
+    repeat TARGETID (e.g. one row per observation).  Raise ValueError if any
+    input TARGETID is absent from the mask file(s).
+
+    fn: path to a FITS catalog, or a numpy structured array / astropy Table.
+        If an array/Table is given, the result is returned and nothing is
+        written.  If a path is given, the file is overwritten unless
+        return_array=True.
+    """
     mask_fn = '/dvs_ro/cfs/cdirs/desi/survey/catalogs/main/LSS/' + \
         tracer+tarver+'_'+tracer_mask+'imask.fits'
     mask_fn11 = '/dvs_ro/cfs/cdirs/desi/survey/catalogs/main/LSS/' + \
@@ -1649,16 +1660,18 @@ def add_veto_col(fn, tracer, ran=False, tracer_mask='lrg', rann=0, tarver='targe
         mask_fn11 = '/dvs_ro/cfs/cdirs/desi/survey/catalogs/main/LSS/randoms-1-' + \
             str(rann)+'_dr11_'+tracer_mask+'imask.fits'
 
-    maskf = fitsio.read(mask_fn)
-    if dr11:
-        maskf11 = fitsio.read(mask_fn11)
-        maskf = np.concatenate([maskf,maskf11])
-    df = fitsio.read(fn.replace('global', 'dvs_ro'))
-    if np.isin(tracer_mask+'_mask', list(df.dtype.names)):
-        printlog('mask column already in '+fn, logger)
+    from_file = isinstance(fn, str)
+    if from_file:
+        df = fitsio.read(fn.replace('global', 'dvs_ro'))
+    else:
+        df = fn
+        return_array = True
+    colname = tracer_mask+'_mask'
+    if colname in list(df.dtype.names):
+        printlog('mask column already in catalog', logger)
         if redo:
             df = Table(df)
-            df.remove_columns([tracer_mask+'_mask'])
+            df.remove_columns([colname])
             print('will replace '+tracer_mask)
         elif return_array:
             return df
@@ -1666,22 +1679,29 @@ def add_veto_col(fn, tracer, ran=False, tracer_mask='lrg', rann=0, tarver='targe
             return True
     else:
         printlog('adding '+tracer_mask, logger)
-    # print(len(df))
-    sel = np.isin(maskf['TARGETID'], df['TARGETID'])
-    maskf = maskf[sel]
-    # print(len(maskf))
-    maskf = Table(maskf)
-    maskf.sort('TARGETID')
+
+    maskf = fitsio.read(mask_fn, columns=['TARGETID', colname])
+    if dr11:
+        maskf11 = fitsio.read(mask_fn11, columns=['TARGETID', colname])
+        maskf = np.concatenate([maskf, maskf11])
+    tids = np.asarray(df['TARGETID'])
+    maskf = maskf[np.isin(maskf['TARGETID'], tids)]
+    # one value per TARGETID in the mask file
+    mt, first = np.unique(maskf['TARGETID'], return_index=True)
+    if len(mt) < len(maskf):
+        printlog(f'{len(maskf)-len(mt)} duplicate TARGETIDs in mask file(s); keeping first occurrence', logger)
+    mv = maskf[colname][first]
+    # left join: keep every catalog row, original order
+    pos = np.clip(np.searchsorted(mt, tids), 0, max(len(mt) - 1, 0))
+    hit = (mt[pos] == tids) if len(mt) else np.zeros(len(tids), bool)
+    nmiss = int(np.sum(~hit))
+    if nmiss:
+        raise ValueError(f'{colname}: {nmiss} input rows have no TARGETID match in mask file(s); '
+                         f'first missing TARGETIDs: {tids[~hit][:5].tolist()}')
+    vals = np.asarray(mv[pos], dtype=np.int16)
+    printlog(f'{colname}: {len(tids)} rows, all TARGETIDs matched', logger)
     df = Table(df)
-    df.sort('TARGETID')
-    if np.array_equal(df['TARGETID'], maskf['TARGETID']):
-        df[tracer_mask+'_mask'] = maskf[tracer_mask+'_mask']
-    else:
-        printlog('TARGETIDs do not match! exiting', logger)
-        return ('TARGETIDs do not match! exiting')
-    # df = join(df,maskf,keys=['TARGETID'])
-    # print(len(df),'should match above')
-    # comments = ['Adding imaging mask column']
+    df[colname] = vals
     if return_array:
         return df
     write_LSS_scratchcp(df, fn, logger=logger)  # ,comments)
