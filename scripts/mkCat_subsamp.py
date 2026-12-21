@@ -106,7 +106,7 @@ imsys_group.add_argument("--imsys_clus_ran", choices=['n', 'y'], help="add weigh
 imsys_group.add_argument("--nran4imsys", help="number of random files to using for linear regression", default=1, type=int)
 imsys_group.add_argument("--usemaps", help="the list of maps to use; defaults to what is set by globals", type=str, nargs='*', default=None)
 imsys_group.add_argument("--imsys_nside", help="healpix nside used for imaging systematic regressions", default=256, type=int)
-imsys_group.add_argument("--imsys_zbin", choices=['n', 'y', 'hi'], help="use separate redshift bins for imaging systematic regressions? (or a wider redshift range for BGS)", default='n')
+imsys_group.add_argument("--imsys_zbin", choices=['n', 'y', 'hi', 'fine'], help="use separate redshift bins for imaging systematic regressions? (choose fine for dz=0.1 bins, or hi for a wider redshift range for BGS)", default='n')
 
 
 args = parser.parse_args()
@@ -549,16 +549,22 @@ if args.imsys_clus == 'y':
             zrl = [(0.8,1.1),(1.1,1.6)]
         else:
             zrl = [(0.8,1.6)]
+        zsysmin = 0.8
+        zsysmax = 1.6
     if args.input_tracer[:3] == 'QSO':
         if args.imsys_zbin == 'y':
             zrl = [(0.8,1.3),(1.3,2.1),(2.1,3.5)] 
         else:
             zrl = [(0.8,3.5)]   
+        zsysmin = 0.8
+        zsysmax = 3.5
     if args.input_tracer[:3] == 'LRG':
         if args.imsys_zbin == 'y':
             zrl = [(0.4,0.6),(0.6,0.8),(0.8,1.1)] 
         else:
             zrl = [(0.4,1.1)]  
+        zsysmin = 0.4
+        zsysmax = 1.1
     if args.input_tracer[:3] == 'BGS':
         if args.imsys_zbin == 'hi':
             zrl = [(0,0.5)]
@@ -566,6 +572,19 @@ if args.imsys_clus == 'y':
             zrl = [(0,0.3),(0.3,0.5)]    
         else:
             zrl = [(0.1,0.4)]
+        zsysmin = 0.1
+        zsysmax = 0.4
+
+    if args.imsys_zbin == 'fine':
+        dz = 0.1
+        zm = zsysmin
+        zrl = []
+        while zm < zsysmax:
+            zx = round(zm + dz, 1)
+            zrl.append((zm, zx))
+            zm = zx
+
+    common.printlog('the redshift bins that will be fit are '+str(zrl), logger)
 
     
     #get maps to regress against
