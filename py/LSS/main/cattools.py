@@ -4144,21 +4144,25 @@ def add_zfail_weight2full(indir,tp='',tsnrcut=80,readpars=False,hpmapcut='_HPmap
         ffc = claudet.as_table(ffc)
         ff = claudet.as_table(ff)
         ffc = claudet.join_left(ffc,ff,'TARGETID')
-
         common.write_LSS_scratchcp(ffc,indir+tp+'_full.dat.fits',logger=logger)#,comments='added ZFAIL weight')
+        del ffc
         fname_mapveto = indir+tp+'_full_HPmapcut.dat.fits'
         if os.path.isfile(fname_mapveto):
             ff.keep_columns(['TARGETID','WEIGHT_ZFAIL','mod_success_rate'])
+            common.printlog('about to read '+fname_mapveto)
             ffc = Table.read(fname_mapveto)
+            common.printlog('read '+fname_mapveto)
             cols = list(ffc.dtype.names)
             if 'WEIGHT_ZFAIL' in cols:
                 ffc.remove_columns(['WEIGHT_ZFAIL'])
             if 'mod_success_rate' in cols:
                 ffc.remove_columns(['mod_success_rate'])
+            
             ffc = claudet.as_table(ffc)
             ff = claudet.as_table(ff)
+            common.printlog('about to join zfail info to '+fname_mapveto)
             ffc = claudet.join_left(ffc,ff,'TARGETID')
-            
+            common.printlog('joined zfail info to '+fname_mapveto)
             #ffc = join(ffc,ff,keys=['TARGETID'],join_type='left')
             common.write_LSS_scratchcp(ffc,fname_mapveto,logger=logger)#,comments='added ZFAIL weight')
     
@@ -4788,15 +4792,27 @@ def mkclusran(flin,fl,rann,rcols=['Z','WEIGHT'],des_resamp=False,zmask=False,utl
             th_ran,phi_ran = (-ffcn['DEC']+90.)*np.pi/180.,ffcn['RA']*np.pi/180.
             th_dat,phi_dat = (-fcdn['DEC']+90.)*np.pi/180.,fcdn['RA']*np.pi/180.
             pixr = hp.ang2pix(256,th_ran,phi_ran,nest=True)
-            selregr_des = des[pixr]
+            selregr_des = des[pixr] & (ffcn['PHOTSYS'] == 'S')
             pixd = hp.ang2pix(256,th_dat,phi_dat,nest=True)
-            selregd_des = des[pixd]
+            selregd_des = des[pixd] & (fcdn['PHOTSYS'] == 'S')
             selregr = ffcn['PHOTSYS'] ==  'N'
             selregd = fcdn['PHOTSYS'] ==  'N'
             rand_sel = [selregr,selregr_des,~selregr&~selregr_des]
             dat_sel = [ selregd,selregd_des,~selregd&~selregd_des]
 
-            ffcn = _resamp(rand_sel,dat_sel,ffcn,fcdn)
+            active_dat, active_ran = [], []
+            for name, dsel, rsel in zip(['N', 'DES', 'SnotDES'], dat_sel, rand_sel):
+                has_data, has_randoms = np.any(dsel), np.any(rsel)
+                if not has_data and not has_randoms:
+                    continue
+                if not has_data or not has_randoms:
+                    raise ValueError('cannot resample ' + name +
+                                     ': data and random catalogs must both contain objects')
+                active_dat.append(dsel)
+                active_ran.append(rsel)
+            if not active_dat:
+                raise ValueError('cannot resample empty data and random catalogs')
+            ffcn = _resamp(active_ran,active_dat,ffcn,fcdn)
         no_resamp = False
         if reg == 'N' or (reg == 'S' and des_resamp == False):
             no_resamp = True
