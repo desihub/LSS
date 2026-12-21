@@ -71,7 +71,7 @@ class RawDescriptionArgumentDefaultsHelpFormatter(argparse.RawDescriptionHelpFor
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=RawDescriptionArgumentDefaultsHelpFormatter)
 
 subsample_group = parser.add_argument_group('subsample selection/cut options')
-subsample_group.add_argument("--ccut", help="a string that is used to define your subsample. the default value encodes a Mr < 20.5 cut based on FastSpecFit plus ad hoc e correction with a further selection of 50%% highest u-z color values; for more options, check the code. For example, prop-color-hi-p50-dz0.01 selects the upper weighted color half in redshift slices of width 0.01 (see description)", default='FSFABSmagwecorr-R-20.5-umzgper-50')
+subsample_group.add_argument("--ccut", help="a string that is used to define your subsample. The default encodes a Mr < 20.5 cut based on FastSpecFit plus ad hoc e correction and a selection of the 50%% highest u-z colors. Absolute magnitude limits can be two-sided with 'to', e.g. FSFABSmagwecorr-R-20.5to22-umzgper-50 for -22 < Mr < -20.5, or --ccut=-22.5to-21.35 / --ccut=zcmb-22.5to-21.35 for cuts without k-correction. Property splits can be specified as prop-color-hi-p50-dz0.01 to select the upper weighted color half in redshift slices of width 0.01. For more options, check the code.", default='FSFABSmagwecorr-R-20.5-umzgper-50')
 
 input_data_group = parser.add_argument_group('input data options', description='arguments to find input data')
 input_data_group.add_argument("--input_tracer", help="tracer type that subsample will come from", required=True)
@@ -175,21 +175,35 @@ if args.mkfulldat == 'y':
     common.printlog('reading full data file '+dirin+args.input_tracer+'_full'+args.use_map_veto+'.dat.fits',logger)
     fulldat = fitsio.read(dirin.replace('global','dvs_ro')+args.input_tracer+'_full'+args.use_map_veto+'.dat.fits')
     
-    def is_float(s):
-        "Short check if an object (string) can be converted to a floating-point (real) number"
+    def parse_mag_range(s, negate=False):
+        """Parse an absolute magnitude limit string into (bright, faint) limits.
+        A single value gives a one-sided cut: '-21.35' -> (-inf, -21.35).
+        Two values separated by 'to' give a two-sided cut in either order: '-22.5to-21.35' -> (-22.5, -21.35).
+        negate=True flips the signs, for the unsigned values used in the FSFABSmag syntax: '20.5to22' -> (-22, -20.5)."""
+        vals = [float(v) * (-1 if negate else 1) for v in s.split('to')]
+        if len(vals) == 1:
+            return -np.inf, vals[0]
+        if len(vals) != 2:
+            raise ValueError('absolute magnitude range '+s+' should have at most two values separated by "to"')
+        bright, faint = sorted(vals)
+        return bright, faint
+
+    def is_mag_range(s):
+        "Short check if a string can be parsed by parse_mag_range"
         try:
-            float(s)
+            parse_mag_range(s)
             return True
         except ValueError:
             return False
-    
+
     #for selections based on fastspecfit; other cases can be written similarly
     if 'FSFABSmag' in args.ccut:
         #this is an example that can make subsamples based on fastspecfit absolute magnitudes
         #other critera can be added
         csplit : list[str] = args.ccut.split('-')
         bnd = csplit[1]
-        abmag = -float(csplit[2])
+        abmag_bright, abmag_faint = parse_mag_range(csplit[2], negate=True) # e.g. '20.5' for M < -20.5 or '20.5to22' for -22 < M < -20.5
+        common.printlog('absolute magnitude limits (before e-correction): '+str(abmag_bright)+' < M_'+bnd+' < '+str(abmag_faint),logger)
         fsf_cols = ['TARGETID','ABSMAG01_SDSS_'+bnd]
         #add more columns here based on args.ccut
         if 'umz' in args.ccut:
@@ -214,7 +228,8 @@ if args.mkfulldat == 'y':
         ecorr = 0 # doesn't need to be an array at this point
         if 'ecorr' in args.ccut:
             ecorr = -0.8*(fulldat['Z_not4clus']-0.1) #seemed best here for getting constant n(z) /global/cfs/cdirs/desi/survey/catalogs/DA2/analysis/loa-v1/LSScats/BGS_explore.ipynb
-        sel = fulldat['ABSMAG01_SDSS_'+bnd] < abmag + ecorr
+        sel = fulldat['ABSMAG01_SDSS_'+bnd] < abmag_faint + ecorr
+        sel &= fulldat['ABSMAG01_SDSS_'+bnd] > abmag_bright + ecorr # no-op for a one-sided cut (abmag_bright = -inf)
         del ecorr # delete arrays to free memory, no longer used
         common.printlog('length after Absmag selection '+str(np.sum(sel)),logger)
         if 'SFR' in args.ccut: # perform SFR cut
@@ -268,7 +283,8 @@ if args.mkfulldat == 'y':
         common.printlog('length after property selection ' + str(np.sum(sel)), logger)
         del parent, regions_full
 
-    elif is_float(args.ccut): # following the example of the -21.35 cut used for BGS_BRIGHT in DR2 BAO analysis, which yielded a ~constant density sample, this option allows you to apply a simple cut on absolute magnitude (below the given value) without any k-correction, which yields a ~constant density sample
+    elif is_mag_range(args.ccut): # supports one- or two-sided absolute magnitude cuts without k-correction.
+        mag_bright, mag_faint = parse_mag_range(args.ccut)
         # might want to check that the float value is negative or within some reasonable range, although it probably depends on the tracer and redshift range
         common.printlog('applying the '+args.ccut+' selection on absolute magnitude without k-correction',logger)
         from LSS.tabulated_cosmo import TabulatedDESI
@@ -282,13 +298,15 @@ if args.mkfulldat == 'y':
         cfluxr = fulldat['FLUX_R']/fulldat['MW_TRANSMISSION_R']
         r_dered = 22.5 - 2.5*np.log10(cfluxr)
         abr = r_dered -dm
-        sel = abr < float(args.ccut)
+        sel = abr < mag_faint
+        sel &= abr > mag_bright # no-op for a one-sided cut (mag_bright = -inf)
         sel &= z2use < 2
         del z2use, selz, dm, cfluxr, r_dered, abr # delete arrays to free memory, no longer used
 
-    elif args.ccut.startswith('zcmb') and is_float(args.ccut[len('zcmb'):]): # like the above absolute magnitude cut without k-correction, but with redshifts corrected to the CMB frame
+    elif args.ccut.startswith('zcmb') and is_mag_range(args.ccut[len('zcmb'):]): # like the above absolute magnitude cut without k-correction, but with redshifts corrected to the CMB frame
         # might want to check that the float value is negative or within some reasonable range, although it probably depends on the tracer and redshift range
         ccut_mag_str = args.ccut[len('zcmb'):]
+        mag_bright, mag_faint = parse_mag_range(ccut_mag_str)
         common.printlog('applying the '+ccut_mag_str+' selection on absolute magnitude without k-correction and correcting redshifts to the cmb frame',logger)
         tracer_out = tracer_out.replace('zcmb'+ccut_mag_str, ccut_mag_str+'_zcmb')
         from LSS.tabulated_cosmo import TabulatedDESI
@@ -307,7 +325,8 @@ if args.mkfulldat == 'y':
         cfluxr = fulldat['FLUX_R']/fulldat['MW_TRANSMISSION_R']
         r_dered = 22.5 - 2.5*np.log10(cfluxr)
         abr = r_dered -dm
-        sel = abr < float(ccut_mag_str)
+        sel = abr < mag_faint
+        sel &= abr > mag_bright # no-op for a one-sided cut (mag_bright = -inf)
         sel &= z2use < 2
         del zcmb, newz, z2use, selz, dm, cfluxr, r_dered, abr # delete arrays to free memory, no longer used
     elif args.ccut == 'stQSO':
