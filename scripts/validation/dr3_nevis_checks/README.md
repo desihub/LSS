@@ -22,7 +22,8 @@ source /global/cfs/cdirs/desi/software/desi_environment.sh main
 Scripts import `LSS` from this repository (`../../../../py` relative to each
 script); set `LSS_PY=/path/to/LSS/py` to use another checkout.
 `perfiber.py --lrgveto` needs the left-join `add_veto_col` in
-`py/LSS/common_tools.py`. Large per-observation checkpoints go to
+`py/LSS/common_tools.py`, which raises an error if any input TARGETID is missing
+from the mask file. Large per-observation checkpoints go to
 `$NEVIS_CHECKS_SCRATCH` (default `$PSCRATCH/dr3-nevis-checks/perfiber`) and are
 symlinked next to the script. Run on an interactive node for the datcomb reads
 (`perfiber/run_perfiber_interactive.sh`), or with the `.sbatch` files.

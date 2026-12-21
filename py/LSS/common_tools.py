@@ -1638,13 +1638,12 @@ def add_map_cols(fn, rann, logger=None, new_cols=['HALPHA', 'HALPHA_ERROR', 'CAL
     return
 
 
-def add_veto_col(fn, tracer, ran=False, tracer_mask='lrg', rann=0, tarver='targetsDR9v1.1.1',tarver11='targetsDR11v5.2.0', dr11=False,redo=False, logger=None, return_array=False, fill_value=-1):
+def add_veto_col(fn, tracer, ran=False, tracer_mask='lrg', rann=0, tarver='targetsDR9v1.1.1',tarver11='targetsDR11v5.2.0', dr11=False,redo=False, logger=None, return_array=False):
     """
     Add the imaging veto column <tracer_mask>_mask to a catalog by a LEFT JOIN
     on TARGETID: every input row is kept, in its original order, and rows may
-    repeat TARGETID (e.g. one row per observation).  Rows whose TARGETID is not
-    in the mask file get <tracer_mask>_mask = fill_value (default -1), so a
-    selection on <tracer_mask>_mask == 0 removes them.
+    repeat TARGETID (e.g. one row per observation).  Raise ValueError if any
+    input TARGETID is absent from the mask file(s).
 
     fn: path to a FITS catalog, or a numpy structured array / astropy Table.
         If an array/Table is given, the result is returned and nothing is
@@ -1695,10 +1694,12 @@ def add_veto_col(fn, tracer, ran=False, tracer_mask='lrg', rann=0, tarver='targe
     # left join: keep every catalog row, original order
     pos = np.clip(np.searchsorted(mt, tids), 0, max(len(mt) - 1, 0))
     hit = (mt[pos] == tids) if len(mt) else np.zeros(len(tids), bool)
-    vals = np.full(len(tids), fill_value, dtype=np.int16)
-    vals[hit] = mv[pos[hit]]
     nmiss = int(np.sum(~hit))
-    printlog(f'{colname}: {len(tids)} rows, {nmiss} with no TARGETID match (set to {fill_value})', logger)
+    if nmiss:
+        raise ValueError(f'{colname}: {nmiss} input rows have no TARGETID match in mask file(s); '
+                         f'first missing TARGETIDs: {tids[~hit][:5].tolist()}')
+    vals = np.asarray(mv[pos], dtype=np.int16)
+    printlog(f'{colname}: {len(tids)} rows, all TARGETIDs matched', logger)
     df = Table(df)
     df[colname] = vals
     if return_array:
