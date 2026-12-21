@@ -107,6 +107,7 @@ imsys_group.add_argument("--nran4imsys", help="number of random files to using f
 imsys_group.add_argument("--usemaps", help="the list of maps to use; defaults to what is set by globals", type=str, nargs='*', default=None)
 imsys_group.add_argument("--imsys_nside", help="healpix nside used for imaging systematic regressions", default=256, type=int)
 imsys_group.add_argument("--imsys_zbin", choices=['n', 'y', 'hi', 'fine'], help="use separate redshift bins for imaging systematic regressions? (choose fine for dz=0.1 bins, or hi for a wider redshift range for BGS)", default='n')
+imsys_group.add_argument("--splitDES", help="split South photometric catalogs into DES and SnotDES for imaging regressions", action='store_true')
 
 
 args = parser.parse_args()
@@ -539,8 +540,8 @@ if args.nz == 'y':
 # determine linear weights for imaging systematics
 # this is new for doing after the fact based on clustering catalogs
 if args.imsys_clus == 'y':
-    #import package
-    from LSS.imaging import densvar
+    # import package
+    from LSS.imaging.systematics_linear_regression import produce_imweights
     import numpy.lib.recfunctions as rfn
     
     #setup redshift bins to use for regressions; you might find something else works better!
@@ -587,11 +588,11 @@ if args.imsys_clus == 'y':
     common.printlog('the redshift bins that will be fit are '+str(zrl), logger)
 
     
-    #get maps to regress against
-    if args.usemaps == None:
-        fit_maps = mainp.fit_maps
+    # get maps to regress against
+    if args.usemaps is None:
+        fit_maps = getattr(mainp, 'fit_maps_allebv', mainp.fit_maps)
     else:
-        fit_maps = [mapn for mapn in args.usemaps]
+        fit_maps = list(args.usemaps)
 
     # fiducial column name for imaging systematics weights
     syscol = 'WEIGHT_IMLIN_CLUS'
@@ -604,8 +605,6 @@ if args.imsys_clus == 'y':
     dat_sgc = Table(fitsio.read(fname.replace('global','dvs_ro')))
     if syscol in dat_sgc.colnames:
         dat_sgc.remove_column(syscol)
-    dat = vstack([dat_sgc,dat_ngc])
-    #foutname = os.path.join(dirout, tracer_clus+'_clustering.dat.fits')
     #get randoms
     ranl = []
     for i in range(0,args.nran4imsys):
@@ -622,69 +621,48 @@ if args.imsys_clus == 'y':
     rands = np.concatenate(ranl)
     del ranl # delete arrays to free memory, no longer used
     
-    # initialize the fiducial column name for weights as 1
-    dat[syscol] = np.ones(len(dat))
-    #photometric regions
-    regl = ['S','N']
-    if args.input_tracer[:3] == 'QSO':
-        regl = ['DES','SnotDES','N']
-    
-    #do fit looping over regions and redshift bins
-    for reg in regl:
-        #handling for loading maps of potential systematics to regress against
-        regu = reg
-        if reg == 'DES' or reg == 'SnotDES':
-            regu = 'S'
-        mptr = args.input_tracer
-        if args.input_tracer[:3] == 'BGS':
-            mptr = 'BGS_BRIGHT' #bright and any/faint cover the same footprint so the same map is used for both
-        pwf = lssmapdirout+mptr+'_mapprops_healpix_nested_nside256_'+regu+'.fits'
-        sys_tab = Table.read(pwf)
-        cols = list(sys_tab.dtype.names)
-        for col in cols:
-            #apply extinction corrections to depth to get total depth estimate
-            if 'DEPTH' in col:
-                bnd = col.split('_')[-1]
-                sys_tab[col] *= 10**(-0.4*common.ext_coeff[bnd]*sys_tab['EBV'])
-        #Delta EBV using DESI EBV maps
-        debv = common.get_debv()
-        for ec in ['GR','RZ']:
-            if 'EBV_DIFF_'+ec in fit_maps: 
-                sys_tab['EBV_DIFF_'+ec] = debv['EBV_DIFF_'+ec]
-        del debv # delete arrays to free memory, no longer used
-        
-        selr = rands['PHOTSYS'] == reg
+    tpmap = args.input_tracer
+    if 'BGS' in tpmap:
+        tpmap = 'BGS_BRIGHT'
+    if 'LRG' in tpmap:
+        tpmap = 'LRG'
+    if 'ELG' in tpmap:
+        tpmap = 'ELG_LOPnotqso'
+    tpmap = tpmap.replace('_zcmb', '')
 
-        for zr in zrl:
-            zmin = zr[0]
-            zmax = zr[1]
-            
-            common.printlog('getting weights for region '+reg+' and '+str(zmin)+'<z<'+str(zmax),logger)
-            if args.input_tracer == 'LRG' and args.usemaps == None:
-                if reg == 'N':
-                    fitmapsbin = fit_maps
-                else:
-                    if zmax == 0.6:
-                        fitmapsbin = mainp.fit_maps46s
-                    if zmax == 0.8:
-                        fitmapsbin = mainp.fit_maps68s
-                    if zmax == 1.1:
-                        fitmapsbin = mainp.fit_maps81s
-            else:
-                fitmapsbin = fit_maps
-            use_maps = fitmapsbin
-            #now, everything in place to actually perform regression for this reg and zbin
-            wsysl = densvar.get_imweight(dat,rands,zmin,zmax,reg,fitmapsbin,use_maps,sys_tab=sys_tab,zcol='Z',modoutname = dirout+'/'+tracer_out+'_'+reg+'_'+str(zmin)+str(zmax)+'_linfitparam.txt',figname=dirout+'/'+tracer_out+'_'+reg+'_'+str(zmin)+str(zmax)+'_linclusimsysfit.png',wtmd='clus')
-            #we want to update the weights for the selection of data just input to the regression
-            sel = wsysl != 1 
-            dat[syscol][sel] = wsysl[sel]
-            del wsysl # delete arrays to free memory, no longer used
-        del sys_tab # delete arrays to free memory, no longer used
-    #attach data to NGC/SGC catalogs, write those out
-    #we will do a join
-    dat.keep_columns(['TARGETID',syscol])
-    
-    dat_ngc = join(dat_ngc,dat,keys=['TARGETID'])
+    data_catalogs = vstack([dat_sgc, dat_ngc])
+    weights = produce_imweights(
+        data_catalogs=data_catalogs,
+        randoms_catalogs=rands,
+        is_clustering_catalog=True,
+        weight_scheme=None,
+        tracer_type=args.input_tracer,
+        redshift_range=zrl,
+        templates_maps_path_S=os.path.join(
+            lssmapdirout,
+            f"{tpmap}_mapprops_healpix_nested_nside{args.imsys_nside}_S.fits"
+        ),
+        templates_maps_path_N=os.path.join(
+            lssmapdirout,
+            f"{tpmap}_mapprops_healpix_nested_nside{args.imsys_nside}_N.fits"
+        ),
+        fit_maps=fit_maps,
+        output_directory=dirout,
+        output_catalog_path=None,
+        output_column_name=syscol,
+        save_summary_plots=True,
+        nbins=10,
+        tail=0.5,
+        logger=logger,
+        loglevel="INFO",
+        templates_maps_nside=args.imsys_nside,
+        splitDES=args.splitDES,
+    )
+
+    transition_index = len(dat_sgc)
+    dat_sgc[syscol] = weights[:transition_index]
+    dat_ngc[syscol] = weights[transition_index:]
+
     #apply weight to final weight columns, remove any previous weighting
     dat_ngc['WEIGHT'] /= dat_ngc['WEIGHT_SYS']
     dat_ngc['WEIGHT_SYS'] = dat_ngc[syscol]
@@ -692,14 +670,13 @@ if args.imsys_clus == 'y':
     #write out NGC
     common.write_LSS_scratchcp(dat_ngc,os.path.join(dirout, tracer_out+'_NGC_clustering.dat.fits'),logger=logger)
     #do SGC
-    dat_sgc = join(dat_sgc,dat,keys=['TARGETID'])
     #apply weight to final weight columns
     dat_sgc['WEIGHT'] /= dat_sgc['WEIGHT_SYS']
     dat_sgc['WEIGHT_SYS'] = dat_sgc[syscol]
     dat_sgc['WEIGHT'] *= dat_sgc['WEIGHT_SYS']
     #write out SGC
     common.write_LSS_scratchcp(dat_sgc,os.path.join(dirout, tracer_out+'_SGC_clustering.dat.fits'),logger=logger)
-    del dat_ngc, dat_sgc, dat, rands # delete arrays to free memory, no longer used
+    del dat_ngc, dat_sgc, data_catalogs, rands # delete arrays to free memory, no longer used
 
 #column needs to be added to randoms
 if args.imsys_clus_ran == 'y':
