@@ -10,7 +10,8 @@ srun -N 1 -C cpu -t 04:00:00 --qos interactive --account desi python scripts/mkC
 Up to imaging systematics regression takes ~7 minutes ; imaging systematics takes another ~3 minutes
 
 Photometric property cuts use --ccut prop-<property>-<lo|hi>-p<percentile>-dz<width>,
-for example prop-color-hi-p50-dz0.01. Properties are color, rw1 and lum; their
+or a percentile range prop-<property>-p<lo>to<high>-dz<width>, for example
+prop-color-p25to75-dz0.01. Properties are color, rw1 and lum; their
 bands follow the tracer's DR2 property splits. Percentiles use parent clustering
 WEIGHT separately in each redshift slice and N, SnotDES and DES imaging region.
 Color is the extinction-corrected red/blue flux ratio: R/G for BGS and ELG,
@@ -71,7 +72,7 @@ class RawDescriptionArgumentDefaultsHelpFormatter(argparse.RawDescriptionHelpFor
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=RawDescriptionArgumentDefaultsHelpFormatter)
 
 subsample_group = parser.add_argument_group('subsample selection/cut options')
-subsample_group.add_argument("--ccut", help="a string that is used to define your subsample. The default encodes a Mr < 20.5 cut based on FastSpecFit plus ad hoc e correction and a selection of the 50%% highest u-z colors. Absolute magnitude limits can be two-sided with 'to', e.g. FSFABSmagwecorr-R-20.5to22-umzgper-50 for -22 < Mr < -20.5, or --ccut=-22.5to-21.35 / --ccut=zcmb-22.5to-21.35 for cuts without k-correction. Property splits can be specified as prop-color-hi-p50-dz0.01 to select the upper weighted color half in redshift slices of width 0.01. For more options, check the code.", default='FSFABSmagwecorr-R-20.5-umzgper-50')
+subsample_group.add_argument("--ccut", help="a string that is used to define your subsample. The default encodes a Mr < 20.5 cut based on FastSpecFit plus ad hoc e correction and a selection of the 50%% highest u-z colors. Absolute magnitude limits can be two-sided with 'to', e.g. FSFABSmagwecorr-R-20.5to22-umzgper-50 for -22 < Mr < -20.5, or --ccut=-22.5to-21.35 / --ccut=zcmb-22.5to-21.35 for cuts without k-correction. Property splits can be specified as prop-color-hi-p50-dz0.01 for the upper weighted color half or prop-color-p25to75-dz0.01 for the middle 25--75 percentile range in redshift slices of width 0.01. For more options, check the code.", default='FSFABSmagwecorr-R-20.5-umzgper-50')
 
 input_data_group = parser.add_argument_group('input data options', description='arguments to find input data')
 input_data_group.add_argument("--input_tracer", help="tracer type that subsample will come from", required=True)

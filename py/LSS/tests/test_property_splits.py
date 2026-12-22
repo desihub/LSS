@@ -51,6 +51,18 @@ class PropertySplitsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'different split bins'):
             self.select('lo')
 
+    def test_percentile_range(self):
+        selected = select_property(
+            self.data, self.parent, 'BGS_BRIGHT',
+            'prop-color-p25to75-dz0.1', self.regions, 0, .2)
+        np.testing.assert_array_equal(
+            np.flatnonzero(selected[:10]), [0, 4, 6, 8])
+        self.assertTrue(selected[10])
+        self.assertFalse(selected[11])
+        self.assertFalse(selected[12])
+        self.assertEqual(parse_cut('prop-color-range-p25to75-dz0.1'),
+                         ('color', 'range', 25.0, 75.0, 0.1))
+
     def test_ties_and_parent_redshift_mismatch(self):
         self.data['FLUX_R'][1] = self.data['FLUX_R'][0]
         self.parent['WEIGHT'][:3] = 1
@@ -75,7 +87,8 @@ class PropertySplitsTest(unittest.TestCase):
 
     def test_invalid_cut_and_catalogs_raise(self):
         for cut in ['prop-color-hi-p0-dz0.1', 'prop-color-hi-p50-dz0',
-                    'prop-color-hi-p100-dz0.1', 'prop-color-high-p50-dz0.1']:
+                    'prop-color-hi-p100-dz0.1', 'prop-color-high-p50-dz0.1',
+                    'prop-color-p75to25-dz0.1', 'prop-color-p25to101-dz0.1']:
             with self.subTest(cut=cut), self.assertRaises(ValueError):
                 parse_cut(cut)
         self.parent['TARGETID'][0] = 999
