@@ -8,6 +8,18 @@ import numpy as np
 _CUT = re.compile(
     r"^prop-(color|rw1|lum)-(lo|hi)-p(\d+(?:\.\d+)?)-dz(\d+(?:\.\d+)?)$"
 )
+_CUT_RANGE = re.compile(
+    r"^prop-(color|rw1|lum)-p(\d+(?:\.\d+)?)to(\d+(?:\.\d+)?)"
+    r"-dz(\d+(?:\.\d+)?)$"
+)
+_CUT_RANGE_NAMED = re.compile(
+    r"^prop-(color|rw1|lum)-range-p(\d+(?:\.\d+)?)to(\d+(?:\.\d+)?)"
+    r"-dz(\d+(?:\.\d+)?)$"
+)
+_CUT_RANGE_SEPARATE = re.compile(
+    r"^prop-(color|rw1|lum)-p(\d+(?:\.\d+)?)"
+    r"-p(\d+(?:\.\d+)?)?-dz(\d+(?:\.\d+)?)$"
+)
 
 _BANDS = {
     'BGS': {'color': ('R', 'G'), 'rw1': ('W1', 'R'), 'lum': ('R',)},
@@ -18,15 +30,38 @@ _BANDS = {
 
 
 def parse_cut(ccut):
-    """Parse prop-<property>-<lo|hi>-p<percentile>-dz<width>."""
+    """Parse single-sided or ranged property cuts.
+
+    Single-sided: prop-<property>-<lo|hi>-p<percentile>-dz<width>.
+    Range: prop-<property>-p<low>to<high>-dz<width>.
+    """
     match = _CUT.fullmatch(ccut)
-    if match is None:
-        raise ValueError('invalid property cut: ' + ccut)
-    prop, half, percentile, dz = match.groups()
-    percentile, dz = float(percentile), float(dz)
-    if not 0 < percentile < 100 or not np.isfinite(dz) or dz <= 0:
-        raise ValueError('property percentile must be between 0 and 100 and dz must be positive')
-    return prop, half, percentile, dz
+    if match is not None:
+        prop, half, percentile, dz = match.groups()
+        percentile, dz = float(percentile), float(dz)
+        if not 0 < percentile < 100 or not np.isfinite(dz) or dz <= 0:
+            raise ValueError('property percentile must be between 0 and 100 and dz must be positive')
+        return prop, half, percentile, dz
+
+    match = _CUT_RANGE.fullmatch(ccut) or _CUT_RANGE_NAMED.fullmatch(ccut)
+    if match is not None:
+        prop, low, high, dz = match.groups()
+        low, high, dz = float(low), float(high), float(dz)
+        if not 0 <= low < high <= 100 or not np.isfinite(dz) or dz <= 0:
+            raise ValueError('property percentile range must satisfy 0 <= low < high <= 100 and dz must be positive')
+        return prop, 'range', low, high, dz
+
+    match = _CUT_RANGE_SEPARATE.fullmatch(ccut)
+    if match is not None:
+        prop, low, high, dz = match.groups()
+        if high is None:
+            raise ValueError('invalid property cut: ' + ccut)
+        low, high, dz = float(low), float(high), float(dz)
+        if not 0 <= low < high <= 100 or not np.isfinite(dz) or dz <= 0:
+            raise ValueError('property percentile range must satisfy 0 <= low < high <= 100 and dz must be positive')
+        return prop, 'range', low, high, dz
+
+    raise ValueError('invalid property cut: ' + ccut)
 
 
 def property_values(data, tracer, prop):
@@ -66,13 +101,18 @@ def photometric_regions(data):
 
 
 def select_property(data, parent, tracer, ccut, regions, zmin, zmax):
-    """Select a property percentile per redshift slice and imaging region.
+    """Select a property percentile or percentile range per z slice and region.
 
-    The weighted percentile is determined from parent clustering objects.
+    Weighted percentiles are determined from parent clustering objects.
     Full-catalog objects use the resulting thresholds; matched parent objects
-    retain their exact weighted-rank labels, including ties at the threshold.
+    retain their exact weighted-rank labels, including ties at thresholds.
     """
-    prop, half, percentile, dz = parse_cut(ccut)
+    parsed = parse_cut(ccut)
+    prop, mode = parsed[:2]
+    if mode == 'range':
+        _, _, low_percentile, high_percentile, dz = parsed
+    else:
+        _, half, percentile, dz = parsed
     if not np.isfinite(zmin) or not np.isfinite(zmax) or zmax <= zmin:
         raise ValueError('invalid tracer redshift range')
     nbins = int(np.ceil((zmax - zmin) / dz))
@@ -128,16 +168,43 @@ def select_property(data, parent, tracer, ccut, regions, zmin, zmax):
     keys = regions[full_rows] * nbins + bins[full_rows]
     starts = np.r_[0, np.flatnonzero(np.diff(keys)) + 1]
     ends = np.r_[starts[1:], len(keys)]
-    thresholds = np.full(3 * nbins, np.nan)
-    parent_hi = np.zeros(len(parent), dtype=bool)
+    if mode == 'range':
+        lower_thresholds = np.full(3 * nbins, np.nan)
+        upper_thresholds = np.full(3 * nbins, np.nan)
+        parent_range = np.zeros(len(parent), dtype=bool)
+    else:
+        thresholds = np.full(3 * nbins, np.nan)
+        parent_hi = np.zeros(len(parent), dtype=bool)
     for start, end in zip(starts, ends):
         cumulative = np.cumsum(weights[parent_rows[start:end]])
-        upper = cumulative > percentile / 100 * cumulative[-1]
-        parent_hi[parent_rows[start:end]] = upper
-        thresholds[keys[start]] = value[full_rows[start:end][np.flatnonzero(upper)[0]]]
+        if mode == 'range':
+            lower_upper = cumulative > low_percentile / 100 * cumulative[-1]
+            upper_upper = cumulative > high_percentile / 100 * cumulative[-1]
+            parent_range[parent_rows[start:end]] = (
+                lower_upper & ~upper_upper
+            )
+            lower_thresholds[keys[start]] = value[
+                full_rows[start:end][np.flatnonzero(lower_upper)[0]]
+            ]
+            upper_thresholds[keys[start]] = value[
+                full_rows[start:end][np.flatnonzero(upper_upper)[0]]
+            ]
+        else:
+            upper = cumulative > percentile / 100 * cumulative[-1]
+            parent_hi[parent_rows[start:end]] = upper
+            thresholds[keys[start]] = value[
+                full_rows[start:end][np.flatnonzero(upper)[0]]
+            ]
 
-    cut = thresholds[regions * nbins + bins]
-    selected = valid & np.isfinite(cut)
-    selected &= value > cut if half == 'hi' else value <= cut
-    selected[indices] = good & (parent_hi if half == 'hi' else ~parent_hi)
+    if mode == 'range':
+        lower_cut = lower_thresholds[regions * nbins + bins]
+        upper_cut = upper_thresholds[regions * nbins + bins]
+        selected = valid & np.isfinite(lower_cut) & np.isfinite(upper_cut)
+        selected &= (value >= lower_cut) & (value <= upper_cut)
+        selected[indices] = good & parent_range
+    else:
+        cut = thresholds[regions * nbins + bins]
+        selected = valid & np.isfinite(cut)
+        selected &= value > cut if half == 'hi' else value <= cut
+        selected[indices] = good & (parent_hi if half == 'hi' else ~parent_hi)
     return selected
