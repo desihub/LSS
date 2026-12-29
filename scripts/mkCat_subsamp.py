@@ -178,12 +178,11 @@ if args.mkfulldat == 'y':
     common.printlog('reading full data file '+dirin+args.input_tracer+'_full'+args.use_map_veto+'.dat.fits',logger)
     fulldat = fitsio.read(dirin.replace('global','dvs_ro')+args.input_tracer+'_full'+args.use_map_veto+'.dat.fits')
     
-    def parse_mag_range(s, negate=False):
+    def parse_mag_range(s):
         """Parse an absolute magnitude limit string into (bright, faint) limits.
         A single value gives a one-sided cut: '-21.35' -> (-inf, -21.35).
-        Two values separated by 'to' give a two-sided cut in either order: '-22.5to-21.35' -> (-22.5, -21.35).
-        negate=True flips the signs, for the unsigned values used in the FSFABSmag syntax: '20.5to22' -> (-22, -20.5)."""
-        vals = [float(v) * (-1 if negate else 1) for v in s.split('to')]
+        Two values separated by 'to' give a two-sided cut in either order: '-22.5to-21.35' -> (-22.5, -21.35)."""
+        vals = [float(v) for v in s.split('to')]
         if len(vals) == 1:
             return -np.inf, vals[0]
         if len(vals) != 2:
