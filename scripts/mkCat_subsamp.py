@@ -208,7 +208,7 @@ if args.mkfulldat == 'y':
         #      props='-umzgper-50', each property token parsed by FSF_PROP_RE: prop='umz', direction='g', per='per', split='50'
         # Any number of property tokens can follow, applied in order, e.g. FSFABSmagwecorr-R-20.5-umzgper-50-SFRlper-35
         # (percentiles are computed on the sample remaining after the preceding cuts).
-        # Magnitudes are signed and follow the band directly (the dash after the band is the sign of the first one); a missing direction means 'less than'.
+        # Magnitudes are signed and follow the band directly (the dash after the band is the sign of the first one).
         _NUM_RE = r'-?(?:\d+(?:\.\d*)?|\.\d+)'
         # optional property splits; add more properties here as needed
         # each entry: (print label, required extra fastspecfit columns, function computing the property from the data)
@@ -218,7 +218,7 @@ if args.mkfulldat == 'y':
             'gmr': ('G-R', ['ABSMAG01_SDSS_G', 'ABSMAG01_SDSS_R'], lambda d: d['ABSMAG01_SDSS_G'] - d['ABSMAG01_SDSS_R']),
         }
         _FSF_PROP_NAME_RE = '|'.join(fsf_props.keys())
-        FSF_PROP_RE = rf'-(?P<prop>{_FSF_PROP_NAME_RE})(?P<direction>[gl])?(?P<per>per)?-(?P<split>{_NUM_RE})'
+        FSF_PROP_RE = rf'-(?P<prop>{_FSF_PROP_NAME_RE})(?P<direction>[gl])(?P<per>per)?-(?P<split>{_NUM_RE})'
         _FSF_PROP_UNNAMED_RE = re.sub(r'\?P<\w+>', '?:', FSF_PROP_RE) # group names stripped, since they can't be repeated in one pattern
         FSFABSMAG_CCUT_RE = (
             r'FSFABSmag(?P<ecorr>w?ecorr)?'
@@ -254,7 +254,7 @@ if args.mkfulldat == 'y':
             if prop_match['per'] is not None: # 'per' for percentile; otherwise, use the value directly
                 prop_split = np.percentile(prop_values[sel], prop_split)
             sel_prop = prop_values > prop_split
-            if prop_match['direction'] == 'g': # 'g' for greater than; 'l' or nothing for less than
+            if prop_match['direction'] == 'g': # 'g' for greater than; 'l' for less (or equal) than
                 sel &= sel_prop
             else:
                 sel &= ~sel_prop
