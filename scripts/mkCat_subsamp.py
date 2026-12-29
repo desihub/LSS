@@ -173,19 +173,6 @@ def get_FSF_loa(indata,fsf_cols,fsf_dir='/dvs_ro/cfs/cdirs/desi/vac/dr2/fastspec
 
 tracer_out = args.input_tracer+args.ccut
 
-# Regex for the FSFABSmag --ccut format:
-#   FSFABSmag[wecorr]-<band>-<mag>[to<mag>][-<prop>[g|l][per]-<value>]
-# e.g. FSFABSmagwecorr-R-20.5to22-umzgper-50 -> ecorr='wecorr', band='R', abmag='20.5to22' (abmag1='20.5', abmag2='22'),
-#      prop='umz', direction='g', per='per', split='50'
-# Magnitudes are unsigned (negated by parse_mag_range(..., negate=True)); a missing direction means 'less than'.
-_NUM_RE = r'(?:\d+(?:\.\d*)?|\.\d+)'
-FSFABSMAG_CCUT_RE = re.compile(
-    r'FSFABSmag(?P<ecorr>w?ecorr)?'
-    r'-(?P<band>[A-Za-z]+)'
-    rf'-(?P<abmag>(?P<abmag1>{_NUM_RE})(?:to(?P<abmag2>{_NUM_RE}))?)'
-    rf'(?:-(?P<prop>umz|SFR|gmr)(?P<direction>[gl])?(?P<per>per)?-(?P<split>{_NUM_RE}))?'
-)
-
 if args.mkfulldat == 'y':
 
     common.printlog('reading full data file '+dirin+args.input_tracer+'_full'+args.use_map_veto+'.dat.fits',logger)
@@ -216,7 +203,19 @@ if args.mkfulldat == 'y':
     if 'FSFABSmag' in args.ccut:
         #this is an example that can make subsamples based on fastspecfit absolute magnitudes
         #other critera can be added
-        ccut_match = FSFABSMAG_CCUT_RE.fullmatch(args.ccut)
+        # Regex for the FSFABSmag --ccut format:
+        #   FSFABSmag[wecorr]-<band>-<mag>[to<mag>][-<prop>[g|l][per]-<value>]
+        # e.g. FSFABSmagwecorr-R-20.5to22-umzgper-50 -> ecorr='wecorr', band='R', abmag='20.5to22' (abmag1='20.5', abmag2='22'),
+        #      prop='umz', direction='g', per='per', split='50'
+        # Magnitudes are unsigned (negated by parse_mag_range(..., negate=True)); a missing direction means 'less than'.
+        _NUM_RE = r'(?:\d+(?:\.\d*)?|\.\d+)'
+        FSFABSMAG_CCUT_RE = (
+            r'FSFABSmag(?P<ecorr>w?ecorr)?'
+            r'-(?P<band>[A-Za-z]+)'
+            rf'-(?P<abmag>(?P<abmag1>{_NUM_RE})(?:to(?P<abmag2>{_NUM_RE}))?)'
+            rf'(?:-(?P<prop>umz|SFR|gmr)(?P<direction>[gl])?(?P<per>per)?-(?P<split>{_NUM_RE}))?'
+        )
+        ccut_match = re.fullmatch(FSFABSMAG_CCUT_RE, args.ccut)
         if ccut_match is None:
             raise ValueError('--ccut '+args.ccut+' does not follow the FSFABSmag format FSFABSmag[wecorr]-<band>-<mag>[to<mag>][-<prop>[g|l][per]-<value>], e.g. FSFABSmagwecorr-R-20.5-umzgper-50')
         bnd = ccut_match['band']
