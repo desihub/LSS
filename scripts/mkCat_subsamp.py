@@ -208,26 +208,27 @@ if args.mkfulldat == 'y':
         #      prop='umz', direction='g', per='per', split='50'
         # Magnitudes are signed and follow the band directly (the dash after the band is the sign of the first one); a missing direction means 'less than'.
         _NUM_RE = r'-?(?:\d+(?:\.\d*)?|\.\d+)'
+        # optional property split; add more properties here as needed
+        # each entry: (print label, required extra fastspecfit columns, function computing the property from the data)
+        fsf_props = {
+            'SFR': ('SFR', ['SFR'], lambda d: d['SFR']),
+            'umz': ('U-Z', ['ABSMAG01_SDSS_U', 'ABSMAG01_SDSS_Z'], lambda d: d['ABSMAG01_SDSS_U'] - d['ABSMAG01_SDSS_Z']),
+            'gmr': ('G-R', ['ABSMAG01_SDSS_G', 'ABSMAG01_SDSS_R'], lambda d: d['ABSMAG01_SDSS_G'] - d['ABSMAG01_SDSS_R']),
+        }
+        _FSF_PROP_RE = '|'.join(fsf_props.keys())
         FSFABSMAG_CCUT_RE = (
             r'FSFABSmag(?P<ecorr>w?ecorr)?'
             r'-(?P<band>[A-Za-z]+)'
             rf'(?P<abmag>(?P<abmag1>{_NUM_RE})(?:to(?P<abmag2>{_NUM_RE}))?)'
-            rf'(?:-(?P<prop>umz|SFR|gmr)(?P<direction>[gl])?(?P<per>per)?-(?P<split>{_NUM_RE}))?'
+            rf'(?:-(?P<prop>{_FSF_PROP_RE})(?P<direction>[gl])?(?P<per>per)?-(?P<split>{_NUM_RE}))?'
         )
         ccut_match = re.fullmatch(FSFABSMAG_CCUT_RE, args.ccut)
         if ccut_match is None:
             raise ValueError('--ccut '+args.ccut+' does not follow the FSFABSmag format FSFABSmag[wecorr]-<band><mag>[to<mag>][-<prop>[g|l][per]-<value>], e.g. FSFABSmagwecorr-R-20.5-umzgper-50')
         bnd = ccut_match['band']
         abmag_bright, abmag_faint = parse_mag_range(ccut_match['abmag']) # e.g. '-20.5' for M < -20.5 or '-20.5to-22' for -22 < M < -20.5
-        common.printlog('absolute magnitude limits (before e-correction): '+str(abmag_bright)+' < M_'+bnd+' < '+str(abmag_faint),logger)
-        fsf_cols = ['TARGETID','ABSMAG01_SDSS_'+bnd]
-        # optional property split; add more properties here (and to FSFABSMAG_CCUT_RE) as needed
-        # each entry: (label, extra fastspecfit columns, function computing the property from the data)
-        fsf_props = {
-            'SFR': ('SFR', ['SFR'], lambda d: d['SFR']),
-            'umz': ('U-Z', ['ABSMAG01_SDSS_U', 'ABSMAG01_SDSS_Z'], lambda d: d['ABSMAG01_SDSS_U'] - d['ABSMAG01_SDSS_Z']),
-            'gmr': ('G-R', ['ABSMAG01_SDSS_G', 'ABSMAG01_SDSS_R'], lambda d: d['ABSMAG01_SDSS_G'] - d['ABSMAG01_SDSS_R']),
-        }
+        common.printlog('absolute magnitude limits (before e-correction): '+str(abmag_bright)+' < M_'+bnd+' < '+str(abmag_faint), logger)
+        fsf_cols = ['TARGETID', 'ABSMAG01_SDSS_'+bnd]
         prop = ccut_match['prop']
         if prop is not None:
             prop_label, prop_cols, prop_func = fsf_props[prop]
