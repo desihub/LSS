@@ -209,7 +209,7 @@ if args.mkfulldat == 'y':
         # Any number of property tokens can follow, applied in order, e.g. FSFABSmagwecorr-R-20.5-umzgper-50-SFRlper-35
         # (percentiles are computed on the sample remaining after the preceding cuts).
         # Magnitudes are signed and follow the band directly (the dash after the band is the sign of the first one).
-        _NUM_RE = r'-?(?:\d+(?:\.\d*)?|\.\d+)' # logic: with or without minus sign in front, then either an integer part with optional decimal point and optional digits after, or a decimal point followed by digits (no leading digits). Might want to remove the second option (to e.g. force '0.5' instead of '.5') if it causes confusion.
+        _NUM_RE = r'-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?' # logic: with or without minus sign in front, then either an integer part with optional decimal point and optional digits after, or a decimal point followed by digits (no leading digits), then an optional exponent (e.g. 'e-3', 'E+2', 'e5'). Might want to remove the second option (to e.g. force '0.5' instead of '.5') if it causes confusion.
         # optional property splits; add more properties here as needed
         # each entry: (print label, required extra fastspecfit columns, function computing the property from the data)
         fsf_props = {
