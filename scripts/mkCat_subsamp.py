@@ -217,8 +217,8 @@ if args.mkfulldat == 'y':
             'umz': ('U-Z', ['ABSMAG01_SDSS_U', 'ABSMAG01_SDSS_Z'], lambda d: d['ABSMAG01_SDSS_U'] - d['ABSMAG01_SDSS_Z']),
             'gmr': ('G-R', ['ABSMAG01_SDSS_G', 'ABSMAG01_SDSS_R'], lambda d: d['ABSMAG01_SDSS_G'] - d['ABSMAG01_SDSS_R']),
         }
-        _FSF_PROP_RE = '|'.join(fsf_props.keys())
-        FSF_PROP_RE = rf'-(?P<prop>{_FSF_PROP_RE})(?P<direction>[gl])?(?P<per>per)?-(?P<split>{_NUM_RE})'
+        _FSF_PROP_NAME_RE = '|'.join(fsf_props.keys())
+        FSF_PROP_RE = rf'-(?P<prop>{_FSF_PROP_NAME_RE})(?P<direction>[gl])?(?P<per>per)?-(?P<split>{_NUM_RE})'
         _FSF_PROP_UNNAMED_RE = re.sub(r'\?P<\w+>', '?:', FSF_PROP_RE) # group names stripped, since they can't be repeated in one pattern
         FSFABSMAG_CCUT_RE = (
             r'FSFABSmag(?P<ecorr>w?ecorr)?'
