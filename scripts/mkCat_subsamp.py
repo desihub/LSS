@@ -29,6 +29,7 @@ randoms separately in the three imaging regions for any tracer.
 #standard python
 # import sys
 import os
+import re
 # import shutil
 # import unittest
 # from datetime import datetime
@@ -171,6 +172,19 @@ def get_FSF_loa(indata,fsf_cols,fsf_dir='/dvs_ro/cfs/cdirs/desi/vac/dr2/fastspec
     return indata
 
 tracer_out = args.input_tracer+args.ccut
+
+# Regex for the FSFABSmag --ccut format (not yet used for the selection logic below):
+#   FSFABSmag[wecorr]-<band>-<mag>[to<mag>][-<prop>[g|l][per]-<value>]
+# e.g. FSFABSmagwecorr-R-20.5to22-umzgper-50 -> ecorr='wecorr', band='R', abmag='20.5to22' (abmag1='20.5', abmag2='22'),
+#      prop='umz', direction='g', per='per', split='50'
+# Magnitudes are unsigned (negated by parse_mag_range(..., negate=True)); a missing direction means 'less than', as in the current logic.
+_NUM_RE = r'(?:\d+(?:\.\d*)?|\.\d+)'
+FSFABSMAG_CCUT_RE = re.compile(
+    r'FSFABSmag(?P<ecorr>w?ecorr)?'
+    r'-(?P<band>[A-Za-z]+)'
+    rf'-(?P<abmag>(?P<abmag1>{_NUM_RE})(?:to(?P<abmag2>{_NUM_RE}))?)'
+    rf'(?:-(?P<prop>umz|SFR|gmr)(?P<direction>[gl])?(?P<per>per)?-(?P<split>{_NUM_RE}))?'
+)
 
 if args.mkfulldat == 'y':
 
