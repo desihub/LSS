@@ -73,7 +73,7 @@ class RawDescriptionArgumentDefaultsHelpFormatter(argparse.RawDescriptionHelpFor
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=RawDescriptionArgumentDefaultsHelpFormatter)
 
 subsample_group = parser.add_argument_group('subsample selection/cut options')
-subsample_group.add_argument("--ccut", help="a string that is used to define your subsample. The default encodes a Mr < 20.5 cut based on FastSpecFit plus ad hoc e correction and a selection of the 50%% highest u-z colors. Absolute magnitude limits can be two-sided with 'to', e.g. FSFABSmagwecorr-R-20.5to22-umzgper-50 for -22 < Mr < -20.5, or --ccut=-22.5to-21.35 / --ccut=zcmb-22.5to-21.35 for cuts without k-correction. Property splits can be specified as prop-color-hi-p50-dz0.01 for the upper weighted color half or prop-color-p25to75-dz0.01 for the middle 25--75 percentile range in redshift slices of width 0.01. For more options, check the code.", default='FSFABSmagwecorr-R-20.5-umzgper-50')
+subsample_group.add_argument("--ccut", help="a string that is used to define your subsample. The default encodes a Mr < 20.5 cut based on FastSpecFit plus ad hoc e correction and a selection of the 50%% highest u-z colors. Absolute magnitude limits can be two-sided with 'to', e.g. FSFABSmagwecorr-R-20.5to-22-umzgper-50 for -22 < Mr < -20.5, or --ccut=-22.5to-21.35 / --ccut=zcmb-22.5to-21.35 for cuts without k-correction. Property splits can be specified as prop-color-hi-p50-dz0.01 for the upper weighted color half or prop-color-p25to75-dz0.01 for the middle 25--75 percentile range in redshift slices of width 0.01. For more options, check the code.", default='FSFABSmagwecorr-R-20.5-umzgper-50')
 
 input_data_group = parser.add_argument_group('input data options', description='arguments to find input data')
 input_data_group.add_argument("--input_tracer", help="tracer type that subsample will come from", required=True)
@@ -204,22 +204,22 @@ if args.mkfulldat == 'y':
         #this is an example that can make subsamples based on fastspecfit absolute magnitudes
         #other critera can be added
         # Regex for the FSFABSmag --ccut format:
-        #   FSFABSmag[wecorr]-<band>-<mag>[to<mag>][-<prop>[g|l][per]-<value>]
-        # e.g. FSFABSmagwecorr-R-20.5to22-umzgper-50 -> ecorr='wecorr', band='R', abmag='20.5to22' (abmag1='20.5', abmag2='22'),
+        #   FSFABSmag[wecorr]-<band><mag>[to<mag>][-<prop>[g|l][per]-<value>]
+        # e.g. FSFABSmagwecorr-R-20.5to-22-umzgper-50 -> ecorr='wecorr', band='R', abmag='-20.5to-22' (abmag1='-20.5', abmag2='-22'),
         #      prop='umz', direction='g', per='per', split='50'
-        # Magnitudes are unsigned (negated by parse_mag_range(..., negate=True)); a missing direction means 'less than'.
-        _NUM_RE = r'(?:\d+(?:\.\d*)?|\.\d+)'
+        # Magnitudes are signed and follow the band directly (the dash after the band is the sign of the first one); a missing direction means 'less than'.
+        _NUM_RE = r'-?(?:\d+(?:\.\d*)?|\.\d+)'
         FSFABSMAG_CCUT_RE = (
             r'FSFABSmag(?P<ecorr>w?ecorr)?'
             r'-(?P<band>[A-Za-z]+)'
-            rf'-(?P<abmag>(?P<abmag1>{_NUM_RE})(?:to(?P<abmag2>{_NUM_RE}))?)'
+            rf'(?P<abmag>(?P<abmag1>{_NUM_RE})(?:to(?P<abmag2>{_NUM_RE}))?)'
             rf'(?:-(?P<prop>umz|SFR|gmr)(?P<direction>[gl])?(?P<per>per)?-(?P<split>{_NUM_RE}))?'
         )
         ccut_match = re.fullmatch(FSFABSMAG_CCUT_RE, args.ccut)
         if ccut_match is None:
-            raise ValueError('--ccut '+args.ccut+' does not follow the FSFABSmag format FSFABSmag[wecorr]-<band>-<mag>[to<mag>][-<prop>[g|l][per]-<value>], e.g. FSFABSmagwecorr-R-20.5-umzgper-50')
+            raise ValueError('--ccut '+args.ccut+' does not follow the FSFABSmag format FSFABSmag[wecorr]-<band><mag>[to<mag>][-<prop>[g|l][per]-<value>], e.g. FSFABSmagwecorr-R-20.5-umzgper-50')
         bnd = ccut_match['band']
-        abmag_bright, abmag_faint = parse_mag_range(ccut_match['abmag'], negate=True) # e.g. '20.5' for M < -20.5 or '20.5to22' for -22 < M < -20.5
+        abmag_bright, abmag_faint = parse_mag_range(ccut_match['abmag']) # e.g. '-20.5' for M < -20.5 or '-20.5to-22' for -22 < M < -20.5
         common.printlog('absolute magnitude limits (before e-correction): '+str(abmag_bright)+' < M_'+bnd+' < '+str(abmag_faint),logger)
         fsf_cols = ['TARGETID','ABSMAG01_SDSS_'+bnd]
         # optional property split; add more properties here (and to FSFABSMAG_CCUT_RE) as needed
