@@ -29,6 +29,7 @@ randoms separately in the three imaging regions for any tracer.
 #standard python
 # import sys
 import os
+import re
 # import shutil
 # import unittest
 # from datetime import datetime
@@ -72,7 +73,7 @@ class RawDescriptionArgumentDefaultsHelpFormatter(argparse.RawDescriptionHelpFor
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=RawDescriptionArgumentDefaultsHelpFormatter)
 
 subsample_group = parser.add_argument_group('subsample selection/cut options')
-subsample_group.add_argument("--ccut", help="a string that is used to define your subsample. The default encodes a Mr < 20.5 cut based on FastSpecFit plus ad hoc e correction and a selection of the 50%% highest u-z colors. Absolute magnitude limits can be two-sided with 'to', e.g. FSFABSmagwecorr-R-20.5to22-umzgper-50 for -22 < Mr < -20.5, or --ccut=-22.5to-21.35 / --ccut=zcmb-22.5to-21.35 for cuts without k-correction. Property splits can be specified as prop-color-hi-p50-dz0.01 for the upper weighted color half or prop-color-p25to75-dz0.01 for the middle 25--75 percentile range in redshift slices of width 0.01. For more options, check the code.", default='FSFABSmagwecorr-R-20.5-umzgper-50')
+subsample_group.add_argument("--ccut", help="a string that is used to define your subsample. The default encodes a Mr < 20.5 cut based on FastSpecFit plus ad hoc e correction and a selection of the 50%% highest u-z colors. Absolute magnitude limits can be two-sided with 'to', e.g. FSFABSmagwecorr-R-20.5to-22-umzgper-50 for -22 < Mr < -20.5, or --ccut=-22.5to-21.35 / --ccut=zcmb-22.5to-21.35 for cuts without k-correction. Property splits can be specified as prop-color-hi-p50-dz0.01 for the upper weighted color half or prop-color-p25to75-dz0.01 for the middle 25--75 percentile range in redshift slices of width 0.01. For more options, check the code.", default='FSFABSmagwecorr-R-20.5-umzgper-50')
 
 input_data_group = parser.add_argument_group('input data options', description='arguments to find input data')
 input_data_group.add_argument("--input_tracer", help="tracer type that subsample will come from", required=True)
@@ -177,12 +178,11 @@ if args.mkfulldat == 'y':
     common.printlog('reading full data file '+dirin+args.input_tracer+'_full'+args.use_map_veto+'.dat.fits',logger)
     fulldat = fitsio.read(dirin.replace('global','dvs_ro')+args.input_tracer+'_full'+args.use_map_veto+'.dat.fits')
     
-    def parse_mag_range(s, negate=False):
+    def parse_mag_range(s):
         """Parse an absolute magnitude limit string into (bright, faint) limits.
         A single value gives a one-sided cut: '-21.35' -> (-inf, -21.35).
-        Two values separated by 'to' give a two-sided cut in either order: '-22.5to-21.35' -> (-22.5, -21.35).
-        negate=True flips the signs, for the unsigned values used in the FSFABSmag syntax: '20.5to22' -> (-22, -20.5)."""
-        vals = [float(v) * (-1 if negate else 1) for v in s.split('to')]
+        Two values separated by 'to' give a two-sided cut in either order: '-22.5to-21.35' -> (-22.5, -21.35)."""
+        vals = [float(v) for v in s.split('to')]
         if len(vals) == 1:
             return -np.inf, vals[0]
         if len(vals) != 2:
@@ -202,68 +202,64 @@ if args.mkfulldat == 'y':
     if 'FSFABSmag' in args.ccut:
         #this is an example that can make subsamples based on fastspecfit absolute magnitudes
         #other critera can be added
-        csplit : list[str] = args.ccut.split('-')
-        bnd = csplit[1]
-        abmag_bright, abmag_faint = parse_mag_range(csplit[2], negate=True) # e.g. '20.5' for M < -20.5 or '20.5to22' for -22 < M < -20.5
-        common.printlog('absolute magnitude limits (before e-correction): '+str(abmag_bright)+' < M_'+bnd+' < '+str(abmag_faint),logger)
-        fsf_cols = ['TARGETID','ABSMAG01_SDSS_'+bnd]
-        #add more columns here based on args.ccut
-        if 'umz' in args.ccut:
-            fsf_cols.append('ABSMAG01_SDSS_U')
-            fsf_cols.append('ABSMAG01_SDSS_Z')
-            umz_str = csplit[3]
-            umz_split = float(csplit[4]) #value to split on
-            common.printlog('splitting on U-Z ' + 'percentile ' * ('per' in umz_str) + str(umz_split), logger)
-        if 'SFR' in args.ccut:
-            fsf_cols.append('SFR')
-            sfr_str = csplit[3]
-            sfr_split = float(csplit[4]) #value to split on
-            common.printlog('splitting on SFR ' + 'percentile ' * ('per' in sfr_str) + str(sfr_split), logger)
-        if 'gmr' in args.ccut:
-            fsf_cols.append('ABSMAG01_SDSS_G')
-            fsf_cols.append('ABSMAG01_SDSS_R')
-            gmr_str = csplit[3].removeprefix('gmr') # remove the 'gmr' prefix to prevent issues with the g/l logic below for greater/less than
-            gmr_split = float(csplit[4]) #value to split on
-            common.printlog('splitting on G-R ' + 'percentile ' * ('per' in gmr_str) + str(gmr_split), logger)
+        # Regex for the FSFABSmag --ccut format:
+        #   FSFABSmag[wecorr]-<band><mag>[to<mag>][-<prop>[g|l][per]-<value>]*
+        # e.g. FSFABSmagwecorr-R-20.5to-22-umzgper-50 -> ecorr='wecorr', band='R', abmag='-20.5to-22' (abmag1='-20.5', abmag2='-22'),
+        #      props='-umzgper-50', each property token parsed by FSF_PROP_RE: prop='umz', direction='g', per='per', split='50'
+        # Any number of property tokens can follow, applied in order, e.g. FSFABSmagwecorr-R-20.5-umzgper-50-SFRlper-35
+        # (percentiles are computed on the sample remaining after the preceding cuts).
+        # Magnitudes are signed and follow the band directly (the dash after the band is the sign of the first one).
+        _NUM_RE = r'-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?' # logic: with or without minus sign in front, then either an integer part with optional decimal point and optional digits after, or a decimal point followed by digits (no leading digits), then an optional exponent (e.g. 'e-3', 'E+2', 'e5'). Might want to remove the second option (to e.g. force '0.5' instead of '.5') if it causes confusion.
+        # optional property splits; add more properties here as needed
+        # each entry: (print label, required extra fastspecfit columns, function computing the property from the data)
+        fsf_props = {
+            'SFR': ('SFR', ['SFR'], lambda d: d['SFR']),
+            'umz': ('U-Z', ['ABSMAG01_SDSS_U', 'ABSMAG01_SDSS_Z'], lambda d: d['ABSMAG01_SDSS_U'] - d['ABSMAG01_SDSS_Z']),
+            'gmr': ('G-R', ['ABSMAG01_SDSS_G', 'ABSMAG01_SDSS_R'], lambda d: d['ABSMAG01_SDSS_G'] - d['ABSMAG01_SDSS_R']),
+        }
+        _FSF_PROP_NAME_RE = '|'.join(fsf_props.keys())
+        FSF_PROP_RE = rf'-(?P<prop>{_FSF_PROP_NAME_RE})(?P<direction>[gl])(?P<per>per)?-(?P<split>{_NUM_RE})'
+        _FSF_PROP_UNNAMED_RE = re.sub(r'\?P<\w+>', '?:', FSF_PROP_RE) # group names stripped, since they can't be repeated in one pattern
+        FSFABSMAG_CCUT_RE = (
+            r'FSFABSmag(?P<ecorr>w?ecorr)?'
+            r'-(?P<band>[A-Za-z]+)'
+            rf'(?P<abmag>(?P<abmag1>{_NUM_RE})(?:to(?P<abmag2>{_NUM_RE}))?)'
+            rf'(?P<props>(?:{_FSF_PROP_UNNAMED_RE})*)' # any number of property tokens
+        )
+        ccut_match = re.fullmatch(FSFABSMAG_CCUT_RE, args.ccut)
+        if ccut_match is None:
+            raise ValueError('--ccut '+args.ccut+' does not follow the FSFABSmag format FSFABSmag[wecorr]-<band><mag>[to<mag>][-<prop>[g|l][per]-<value>]*, e.g. FSFABSmagwecorr-R-20.5-umzgper-50 or FSFABSmagwecorr-R-20.5-umzgper-50-SFRlper-35')
+        bnd = ccut_match['band']
+        abmag_bright, abmag_faint = parse_mag_range(ccut_match['abmag']) # e.g. '-20.5' for M < -20.5 or '-20.5to-22' for -22 < M < -20.5
+        common.printlog('absolute magnitude limits (before e-correction): '+str(abmag_bright)+' < M_'+bnd+' < '+str(abmag_faint), logger)
+        fsf_cols = ['TARGETID', 'ABSMAG01_SDSS_'+bnd]
+        prop_matches = list(re.finditer(FSF_PROP_RE, ccut_match['props'])) # property tokens in the order they appear
+        for prop_match in prop_matches:
+            fsf_cols += fsf_props[prop_match['prop']][1]
+            common.printlog('will split on '+fsf_props[prop_match['prop']][0]+' ' + 'percentile ' * (prop_match['per'] is not None) + prop_match['split'], logger)
+        fsf_cols = list(dict.fromkeys(fsf_cols)) # remove duplicate columns, keeping order
         common.printlog('about to get columns from fastspecfit '+str(fsf_cols),logger)
         fulldat = get_FSF_loa(fulldat,fsf_cols)
         ecorr = 0 # doesn't need to be an array at this point
-        if 'ecorr' in args.ccut:
+        if ccut_match['ecorr'] is not None:
             ecorr = -0.8*(fulldat['Z_not4clus']-0.1) #seemed best here for getting constant n(z) /global/cfs/cdirs/desi/survey/catalogs/DA2/analysis/loa-v1/LSScats/BGS_explore.ipynb
         sel = fulldat['ABSMAG01_SDSS_'+bnd] < abmag_faint + ecorr
         sel &= fulldat['ABSMAG01_SDSS_'+bnd] > abmag_bright + ecorr # no-op for a one-sided cut (abmag_bright = -inf)
         del ecorr # delete arrays to free memory, no longer used
         common.printlog('length after Absmag selection '+str(np.sum(sel)),logger)
-        if 'SFR' in args.ccut: # perform SFR cut
-            if 'per' in sfr_str: # 'per' for percentile; otherwise, use the value directly
-                sfr_split = np.percentile(fulldat[sel]['SFR'], sfr_split)
-            sel_sfr = fulldat['SFR'] > sfr_split
-            if 'g' in sfr_str: #'g' for greater than
-                sel &= sel_sfr
+        for prop_match in prop_matches: # perform the property cuts in order
+            prop_label, _, prop_func = fsf_props[prop_match['prop']]
+            prop_split = float(prop_match['split']) # value to split on
+            prop_values = prop_func(fulldat)
+            if prop_match['per'] is not None: # 'per' for percentile; otherwise, use the value directly
+                prop_split = np.percentile(prop_values[sel], prop_split)
+            sel_prop = prop_values > prop_split
+            if prop_match['direction'] == 'g': # 'g' for greater than; 'l' for less (or equal) than
+                sel &= sel_prop
             else:
-                sel &= ~sel_sfr
-            common.printlog('length after SFR selection '+str(np.sum(sel)),logger)
-            del sel_sfr # delete arrays to free memory, no longer used
-        if 'umz' in args.ccut: # perform U-Z color cut
-            if 'per' in umz_str: # 'per' for percentile; otherwise, use the value directly
-                umz_split = np.percentile((fulldat[sel]['ABSMAG01_SDSS_U']-fulldat[sel]['ABSMAG01_SDSS_Z']), umz_split)
-            sel_umz = (fulldat['ABSMAG01_SDSS_U']-fulldat['ABSMAG01_SDSS_Z']) > umz_split
-            if 'g' in umz_str: #'g' for greater than
-                sel &= sel_umz
-            else:
-                sel &= ~sel_umz
-            common.printlog('length after UMZ selection '+str(np.sum(sel)),logger)
-            del sel_umz # delete arrays to free memory, no longer used
-        if 'gmr' in args.ccut: # perform G-R color cut
-            if 'per' in gmr_str: # 'per' for percentile; otherwise, use the value directly
-                gmr_split = np.percentile((fulldat[sel]['ABSMAG01_SDSS_G']-fulldat[sel]['ABSMAG01_SDSS_R']), gmr_split)
-            sel_gmr = (fulldat['ABSMAG01_SDSS_G']-fulldat['ABSMAG01_SDSS_R']) > gmr_split
-            if 'g' in gmr_str: # 'g' for greater than; 'gmr' prefix was removed earlier to avoid confusion with this logic
-                sel &= sel_gmr
-            else:
-                sel &= ~sel_gmr
-            common.printlog('length after GMR selection '+str(np.sum(sel)),logger)
-            del sel_gmr # delete arrays to free memory, no longer used
+                sel &= ~sel_prop
+            common.printlog('length after '+prop_label+' selection '+str(np.sum(sel)),logger)
+            del prop_values, sel_prop # delete arrays to free memory, no longer used
 
     # add `elif`s for any additional selections here
         
