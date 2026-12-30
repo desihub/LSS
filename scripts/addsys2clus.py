@@ -89,7 +89,7 @@ parser.add_argument(
 parser.add_argument(
     "--prep4sysnet", help="prepare data to get sysnet weights for imaging systematics?", default='n')
 parser.add_argument(
-    "--compwtmd", help="weight mode to prepare data to get sysnet weights for imaging systematics?", default='fracz')
+    "--compwtmd", help="weight mode to prepare data to get sysnet weights for imaging systematics? Use wt_comp for PIP", default='fracz')
 parser.add_argument(
     "--addsysnet", help="add sysnet weights for imaging systematics to clustering files?", default='n')
 parser.add_argument(

@@ -18,7 +18,7 @@ scriptdir=$LSSCODE/scripts
 bdir=/global/cfs/cdirs/desi/survey/catalogs/
 #PYTHONPATH=$PYTHONPATH:$LSSCODE/LSS/py
 
-python $scriptdir/addsys2clus.py --type ELG_VLOnotqso   --basedir  $bdir   --prep4sysnet y --survey $survey --verspec $verspec --imsys_zbin split  --version $version --extra_clus_dir $edir 
+python $scriptdir/addsys2clus.py --type ELG_VLOnotqso   --basedir  $bdir   --prep4sysnet y --compwtmd wt_comp --survey $survey --verspec $verspec --imsys_zbin split  --version $version --extra_clus_dir $edir 
 
 $scriptdir/sysnetELG_LOPnotqso_zbins.sh '' ELG_VLOnotqso $bdir/$survey/LSS/$verspec/LSScats/$version/$edir/
 
@@ -26,7 +26,7 @@ $scriptdir/sysnetELG_LOPnotqso_zbins.sh '' ELG_VLOnotqso $bdir/$survey/LSS/$vers
 python $scriptdir/addsys2clus.py --type ELG_VLOnotqso   --basedir $bdir    --addsysnet y --survey $survey --verspec $verspec --imsys_zbin split  --version $version --extra_clus_dir $edir --replace_syscol 
 
 
-python $scriptdir/addsys2clus.py --type ELG_LOPnotqso   --basedir  $bdir   --prep4sysnet y --survey $survey --verspec $verspec --imsys_zbin split  --version $version --extra_clus_dir $edir 
+python $scriptdir/addsys2clus.py --type ELG_LOPnotqso   --basedir  $bdir   --prep4sysnet y --compwtmd wt_comp --survey $survey --verspec $verspec --imsys_zbin split  --version $version --extra_clus_dir $edir 
 
 $scriptdir/sysnetELG_LOPnotqso_zbins.sh '' ELG_LOPnotqso $bdir/$survey/LSS/$verspec/LSScats/$version/$edir/
 
